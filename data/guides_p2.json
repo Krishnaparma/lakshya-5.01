@@ -1,0 +1,428 @@
+{
+  "p05": {
+    "status": "Unverified",
+    "title": "Churn Prediction Notebook",
+    "difficulty": "Medium",
+    "role": "Data Science",
+    "tech": ["Python", "Pandas", "Scikit-learn"],
+    "estimatedTime": "2 weeks part-time",
+    "prerequisites": ["Pandas: groupby, merge, missing values", "Basic statistics (distributions, correlation)", "Matplotlib basics"],
+    "summary": "One clean notebook that takes a subscription dataset from raw CSV to business recommendations: EDA that finds churn drivers, feature engineering, a compare-three-models bake-off, threshold choice and a one-page set of actions for the retention team.",
+    "info": {
+      "whatItIs": "A Jupyter notebook that answers: which customers are about to leave, why, and what to do about it. Real-life example: when your streaming app sends a 'we miss you — here's 20% off' coupon, a churn model flagged you as likely to cancel and a rule decided the offer.",
+      "problem": "Subscription businesses lose revenue silently: acquiring a customer costs far more than keeping one, but teams act only after cancellations pile up. Who faces it: product and growth teams at SaaS, telecom, fintech apps. Why it matters: a churn model turns raw event data into a ranked save-list — the single most common data science use case with a clear revenue story.",
+      "flow": [
+        ["User", "Customer behaves in the product: logins, usage sessions, support tickets, payments."],
+        ["Frontend", "Your notebook (JupyterLab) — cells load the CSV, profile it, engineer features and train models."],
+        ["API", "The 'API layer' is the sklearn Pipeline: preprocess → features → predict_proba, serialisable with joblib."],
+        ["Database", "Source data: a customer table + subscription/usage table joined into one modelling dataframe (CSV/Parquet)."]
+      ],
+      "features": {
+        "must": ["Data dictionary + quality report (nulls, dtypes, class balance)", "EDA: churn rate by tenure, plan, usage band, support contacts", "Feature engineering: tenure buckets, usage deltas, payment failures", "Model bake-off: logistic regression vs random forest vs gradient boosting", "Confusion matrix + ROC/PR at a chosen threshold", "Top-5 churn drivers with plain-English interpretation", "Executive summary cell with3 actions"],
+        "good": ["Calibration plot (predicted vs actual churn rate)", "SHAP or permutation importance for explanations", "Scored output CSV (customer_id, churn_prob, save_flag)", "Time-based split instead of random split"]
+      },
+      "concepts": [
+        { "t": "Churn label definition", "d": "You must fix what 'churned' means before modelling. Example: no active subscription for30 days after period end = 1, else 0." },
+        { "t": "Class imbalance", "d": "Churners are usually5–15% of rows, so accuracy is misleading. Example: 92% accuracy from predicting 'stay' everywhere while catching almost no churners." },
+        { "t": "Leakage via post-churn features", "d": "Features measured after the customer already left inflate scores. Example: 'days_since_last_login' measured after cancellation date is leakage — freeze features at the observation window." },
+        { "t": "ROC-AUC vs PR-AUC", "d": "AUC measures ranking quality across thresholds; PR-AUC focuses on the positive class. Example: with 8% churn, PR-AUC is the honest headline metric." },
+        { "t": "Actionable segmentation", "d": "Model output must map to interventions. Example: high risk + high lifetime value → human call; high risk + low usage → win-back email." }
+      ],
+      "stack": [
+        { "t": "Pandas", "d": "Joins, cohort pivots and rolling usage features — the daily tool of any data scientist." },
+        { "t": "Scikit-learn", "d": "Pipelines, metrics and three model families behind one API, so comparisons stay apples-to-apples." },
+        { "t": "Jupyter", "d": "Narrative + code + charts in one artefact — exactly how DS teams present findings to non-technical stakeholders." }
+      ],
+      "data": [
+        { "table": "customers", "fields": "customer_id, plan, tenure_days, monthly_fee, region, signup_channel", "sample": "c_10234, pro, 412, 799, Maharashtra, referral (sample data)" },
+        { "table": "usage_monthly", "fields": "customer_id, month, sessions, minutes_watched, support_tickets, payment_failed", "sample": "c_10234, 2026-01, 14, 310, 1, 0 (sample data)" },
+        { "table": "labels", "fields": "customer_id, churned (0/1), churn_date", "sample": "c_10234, 0, NULL (sample data)" }
+      ],
+      "output": "One executed notebook (churn_analysis.ipynb) with pinned outputs: quality report, EDA charts, model comparison table, chosen model, top drivers, scored sample CSV and a5-bullet executive summary — plus a short README with screenshots.",
+      "challenges": [
+        { "p": "Random splits leak future behaviour into training when rows are time-ordered.", "a": "Use a time-based cut: train on customers whose label window ended before date X, test after." },
+        { "p": "Feature importance says 'support tickets' but the causality is reversed (angry users file tickets).", "a": "Present drivers as signals, not causes; suggest experiments (proactive support) rather than claims." },
+        { "p": "Notebooks become unreadable spaghetti.", "a": "Section headers, a fixed seed, imports at top, and a final summary cell that re-runs cleanly top-to-bottom." }
+      ],
+      "career": {
+        "role": "Data Scientist / Analytics Scientist",
+        "skills": ["EDA storytelling", "Classification modelling", "Business recommendation framing"],
+        "pitch": "I built an end-to-end churn notebook: leakage-audited features, three-model bake-off with PR-AUC selection, calibrated top-5 drivers, and a scored save-list that splits customers into call-vs-email interventions."
+      }
+    },
+    "roadmap": [
+      { "title": "Load data + write the data dictionary", "goal": "Understand every column before touching a model.", "what": "Load customers, usage_monthly and labels; join into df; print shape, dtypes, null %, duplicate ids and class balance. Write a markdown data dictionary table for every column.", "code": { "lang": "python", "snippet": "import pandas as pd\ncust = pd.read_csv('customers.csv')\nusage = pd.read_csv('usage_monthly.csv')\nlabels = pd.read_csv('labels.csv')\ndf = cust.merge(labels, on='customer_id').merge(\n    usage.groupby('customer_id').mean(numeric_only=True), on='customer_id', how='left')\nprint(df.shape, df['churned'].mean().round(3))" }, "doneWhen": "One df with all features + label; churn rate printed and documented in the dictionary.", "mistake": "Merging usage without aggregation — one row per month duplicates customers and inflates counts.", "stuck": { "errors": ["Churn rate NaN → label column name mismatch (churn vs churned).", "Row count > customers → join is one-to-many; aggregate usage first."], "hints": ["validate='many_to_one' in merge catches this.", "Count unique ids after every join."], "topics": ["Relational joins in pandas", "Class balance"] } },
+      { "title": "EDA: find the churn signal", "goal": "3 charts +3 findings written in markdown.", "what": "Plot churn rate by tenure decile, by plan, by support-ticket band; a correlation heatmap of numeric features vs label; and monthly churn trend. Under each chart, write one sentence of interpretation.", "code": { "lang": "python", "snippet": "df['tenure_bucket'] = pd.cut(df.tenure_days, bins=[0,30,90,180,365,9999])\nax = df.groupby('tenure_bucket', observed=True)['churned'].mean().plot.bar()\nax.set_ylabel('churn rate'); ax.set_title('Churn by tenure bucket')\n# finding: first-30-day customers churn ~3× the average" }, "doneWhen": "Notebook shows tenure, tickets and usage relationships, each with an interpretation sentence.", "mistake": "Plotting counts instead of rates — big segments hide their churn propensity; always rate-normalise.", "stuck": { "errors": ["Bar chart empty → observed=True needed with pd.cut in newer pandas.", "All rates identical → you grouped by a constant column."], "hints": ["Segment by decile when ranges are wide.", "Save figures with dpi=120 for the README."], "topics": ["Cohort analysis", "Rate normalisation"] } },
+      { "title": "Feature engineering", "goal": "Model-ready features with no future information.", "what": "Create: tenure_days, avg_sessions_3m, sessions_trend (last month − month before), support_tickets_3m, payment_failed_flag, fee_to_usage_ratio, plan one-hot. Freeze everything at the label window end.", "code": { "lang": "python", "snippet": "g = usage.sort_values('month').groupby('customer_id')\nfeat = pd.DataFrame({\n  'avg_sessions': g['sessions'].mean(),\n  'sessions_trend': g['sessions'].last() - g['sessions'].nth(-2),\n  'tickets_3m': g['support_tickets'].sum(),\n})\ndf = df.merge(feat, on='customer_id', how='left').fillna(0)" }, "doneWhen": "Feature matrix has no nulls; every feature's timestamp is before the churn window.", "mistake": "Including 'cancellation_reason' or post-churn rows — classic leakage; audit each feature's as-of date.", "stuck": { "errors": ["nth(-2) fails for single-row groups → use unshift/diff with fillna.", "Perfect separation in a feature → leakage suspect; inspect distribution by class."], "hints": ["Document each feature's definition in the dictionary.", "One cell that lists max(event_time) ≤ label_window_end."], "topics": ["Feature windows", "Leakage audits"] } },
+      { "title": "Train/test split + baseline", "goal": "Honest holdout and a dumb baseline to beat.", "what": "Time-based split (or stratified 80/20 if no timestamps), fix random_state=42 everywhere. Compute baseline: predict majority class and a 'predict churn if tickets≥2' rule; record their PR-AUC and recall.", "code": { "lang": "python", "snippet": "from sklearn.model_selection import train_test_split\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2,\n    stratify=y, random_state=42)\nbase_recall = ((X_te.tickets_3m >= 2) & (y_te == 1)).sum() / (y_te == 1).sum()" }, "doneWhen": "Baseline metrics recorded in a markdown table — models must beat the rule.", "mistake": "No fixed seed → numbers change every run and you cannot defend them.", "stuck": { "errors": ["Stratify error → a class has <2 members; check label quality.", "Baseline beats models → features weak; revisit EDA signals."], "hints": ["Save the split indices for reproducibility.", "Always report the baseline in your final table."], "topics": ["Reproducibility", "Baseline design"] } },
+      { "title": "Model bake-off (3 models)", "goal": "A comparison table with ROC-AUC, PR-AUC, recall at precision≥0.4.", "what": "Pipeline each of logistic regression (with class_weight='balanced'), random forest, gradient boosting on the same split. Collect metrics into one dataframe; plot ROC curves together.", "code": { "lang": "python", "snippet": "from sklearn.metrics import roc_auc_score, average_precision_score\nrows = []\nfor name, mdl in models.items():\n    mdl.fit(X_tr, y_tr)\n    p = mdl.predict_proba(X_te)[:,1]\n    rows.append({'model': name, 'roc_auc': roc_auc_score(y_te, p),\n                 'pr_auc': average_precision_score(y_te, p)})\npd.DataFrame(rows)" }, "doneWhen": "Table shows all three models with PR-AUC; best model chosen and justified in text.", "mistake": "Tuning on the test set — reserve it; tune with cross-validation on train only.", "stuck": { "errors": ["Logistic regression much worse → features not standardised inside pipeline.", "Forest AUC=1.0 → leakage or target encoded into a feature."], "hints": ["class_weight='balanced' for logistic on imbalanced data.", "Note train time — serving cost matters."], "topics": ["Model selection", "Cross-validation"] } },
+      { "title": "Threshold, confusion matrix and calibration", "goal": "A chosen cut-off with a business rationale.", "what": "Plot precision/recall vs threshold; pick the point where recall ≥0.6 with best precision (document it). Show confusion matrix at that cut; add a calibration curve (predicted prob vs actual rate).", "code": { "lang": "python", "snippet": "import numpy as np\nfrom sklearn.metrics import precision_recall_curve, confusion_matrix\nprec, rec, thr = precision_recall_curve(y_te, best_model.predict_proba(X_te)[:,1])\ni = np.argmax(rec >= 0.60)          # first threshold with recall ≥60%\nprint('cut:', thr[i], 'precision:', prec[i])\nprint(confusion_matrix(y_te, (p >= thr[i]).astype(int)))" }, "doneWhen": "Threshold documented with expected precision/recall; matrix cell meanings explained in markdown.", "mistake": "Default0.5 cut on imbalanced data — usually wrong; choose from the PR curve.", "stuck": { "errors": ["No threshold reaches recall0.6 at any precision → model too weak; revisit features.", "Calibration curve diagonal-off → isotonic/Platt calibration or accept for ranking-only use."], "hints": ["State the cost asymmetry: a false save (cheap) vs a lost customer (expensive).", "Record the chosen threshold in the saved metadata."], "topics": ["Decision thresholds", "Calibration"] } },
+      { "title": "Interpretation + scored output", "goal": "Top drivers in plain English and a ranked customer list.", "what": "Extract logistic coefficients (standardised) or permutation importance for the winner; write the top5 with directions ('higher tickets → higher churn'). Score all customers, save customer_id, churn_prob, save_flag CSV (labelled sample output).", "code": { "lang": "python", "snippet": "imp = permutation_importance(best_model, X_te, y_te, n_repeats=10, random_state=42)\nranked = sorted(zip(X.columns, imp.importances_mean), key=lambda x: -x[1])[:5]\nscored = X.copy(); scored['churn_prob'] = best_model.predict_proba(X)[:,1]\nscored['save_flag'] = scored.churn_prob >= thr[i]\nscored.to_csv('scored_customers_sample.csv')  # sample data" }, "doneWhen": "Top-5 table exists with direction + magnitude; scored CSV has probabilities between 0 and 1.", "mistake": "Reporting importance without direction — RF importance has no sign; pair with partial dependence or use logistic coefficients.", "stuck": { "errors": ["Importance all ~0 → model not using features; check scaling/fit.", "Probabilities all near 0.1 → class_weight shifted calibration; recalibrate."], "hints": ["Translate each driver into an action for the retention team.", "Keep the scored CSV small (top10k rows) for the repo."], "topics": ["Model interpretability", "Feature importance"] } },
+      { "title": "Executive summary + notebook hygiene", "goal": "A notebook a manager can read in 5 minutes.", "what": "Final markdown: problem,3 findings, model choice + metrics, threshold, top drivers,3 recommended actions with expected impact framing, limitations (sample data, observational causality). Restart & Run All to verify clean execution. Write README with screenshots.", "code": { "lang": "bash", "snippet": "# verify reproducibility\njupyter nbconvert --to notebook --execute churn_analysis.ipynb --output _test.ipynb\n# if it completes without errors, commit\npip freeze > requirements.txt" }, "doneWhen": "Notebook runs top-to-bottom in a fresh kernel; summary stands alone without code reading.", "mistake": "Hidden state from out-of-order cell runs — always restart & run all before committing.", "stuck": { "errors": ["Execution fails at cell N → an earlier cell defined a variable you edited; run all.", "Huge .ipynb diff noise → strip outputs of exploratory cells or use jupytext."], "hints": ["Pin requirements.txt with pip freeze.", "One notebook = one story; move experiments to a scratch notebook."], "topics": ["Reproducible notebooks", "Technical communication"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Python 3.10+, Jupyter, and ~1 GB for sklearn/matplotlib." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd churn-notebook\npython -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt   # pandas scikit-learn matplotlib jupyter\npython scripts/generate_data.py --seed 42   # sample data CSVs\njupyter lab churn_analysis.ipynb" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "churn-notebook/\n├── data/\n│   ├── customers.csv\n│   ├── usage_monthly.csv\n│   └── labels.csv          # all sample data\n├── churn_analysis.ipynb    # the deliverable\n├── scored_customers_sample.csv\n├── scripts/generate_data.py\n├── figures/                # exported charts for README\n├── requirements.txt\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Modelling table", "p": "Three source tables join into one row-per-customer dataframe. Sample rows below are sample data." },
+        { "code": { "lang": "text", "snippet": "customers  (customer_id PK, plan, tenure_days, monthly_fee, region)\nusage_monthly (customer_id FK, month, sessions, minutes, support_tickets, payment_failed)\nlabels     (customer_id FK, churned 0/1, churn_date)\n\n→ df: one row per customer with aggregated features + label\nsample row: c_10234, pro, tenure=412, avg_sessions=14.2, tickets_3m=2, churned=0" } }
+      ],
+      "errors": [
+        { "h": "NaNs explode after merge", "p": "Symptom: thousands of null features. Fix: customers with no usage rows are new — fill numeric with 0 and add a has_usage flag instead of dropping them." },
+        { "h": "Model looks perfect (AUC>0.99)", "p": "Symptom: too good. Fix: run the leakage audit — likely a post-outcome column (cancel_reason, refund_flag) is in the feature set." },
+        { "h": "Metrics differ every run", "p": "Symptom: unstable numbers. Fix: random_state everywhere, pinned requirements, and stratified/time-constant splits." },
+        { "h": "Groupby plots look empty", "p": "Symptom: blank axes. Fix: categorical dtype from pd.cut needs observed=True in pandas ≥2.1, or drop unused categories first." }
+      ],
+      "testing": [
+        "Restart & Run All completes without errors in a fresh kernel",
+        "Churn rate in EDA equals labels.csv mean",
+        "No feature has event_time after the label window",
+        "Baseline rule recorded and beaten by the chosen model",
+        "Threshold row in metrics table matches confusion matrix",
+        "scored_customers_sample.csv: probs in [0,1], row count = customers"
+      ],
+      "deploy": [
+        { "h": "Share the notebook", "p": "Push to GitHub (renders .ipynb on the repo page), export figures as PNGs, and optionally publish an HTML version with nbconvert for reviewers without Jupyter." },
+        { "code": { "lang": "bash", "snippet": "jupyter nbconvert --to html churn_analysis.ipynb\ngit add . && git commit -m \"Churn notebook: EDA, bake-off, recommendations\"\ngit push" } },
+        { "h": "README must have", "p": "3 screenshots (EDA, ROC comparison, confusion matrix), the executive summary, and a clear 'synthetic sample data' note." }
+      ],
+      "resume": [
+        "Delivered an end-to-end churn notebook: data dictionary, leakage-audited feature engineering (tenure buckets, usage trends, ticket bands) and a 3-model bake-off selected on PR-AUC against a hand-crafted baseline.",
+        "Chose and documented an operating threshold from the precision-recall curve (recall ≥60%), with confusion matrix and calibration check.",
+        "Translated top churn drivers into 3 retention actions and shipped a scored save-list CSV plus a manager-ready executive summary."
+      ],
+      "interview": [
+        { "q": "How did you define churn?", "a": "A fixed label window — no active subscription 30 days past period end — frozen before feature computation to prevent leakage." },
+        { "q": "Why PR-AUC over accuracy?", "a": "With ~8% positives, accuracy rewards predicting 'stay'; PR-AUC measures how well we rank the churners we actually need to catch." },
+        { "q": "How do you choose the threshold?", "a": "From the precision-recall curve against a business constraint — here recall ≥60% at the best precision, documented with the cost asymmetry." },
+        { "q": "Your top feature was support tickets — is causality proven?", "a": "No — it's a signal, not proof; angry users may file tickets because they're leaving. I'd validate with an intervention experiment." },
+        { "q": "How do you make the notebook reproducible?", "a": "Fixed seeds, pinned requirements, one-shot nbconvert execution check, and generated data scripts instead of opaque CSVs." }
+      ]
+    }
+  },
+  "p06": {
+    "status": "Unverified",
+    "title": "Sales Performance Dashboard",
+    "difficulty": "Easy",
+    "role": "Data Science",
+    "tech": ["Power BI", "SQL", "Excel"],
+    "estimatedTime": "1–2 weeks part-time",
+    "prerequisites": ["SQL: JOIN, GROUP BY, DATE functions", "Excel pivots", "No coding beyond SQL"],
+    "summary": "Take a raw sales dataset (orders, products, customers), star-schema it in SQL, and publish a Power BI dashboard with KPI cards, region drill-downs and month-over-month trends — the classic first BI project interviewers ask to see.",
+    "info": {
+      "whatItIs": "A report that tells a sales leader in five seconds: how much did we sell, vs target, where, and what's growing. Real-life example: the Monday-morning sales review deck — instead of someone rebuilding it in Excel, the dashboard refreshes itself from the database.",
+      "problem": "Sales data lives across invoices, product masters and regional sheets; manual rollups are slow and inconsistent. Who faces it: sales ops and business analysts at D2C brands, distributors, retail chains. Why it matters: BI skills transfer to every industry, and a polished drill-down dashboard proves SQL + modelling + visualisation in one artefact.",
+      "flow": [
+        ["User", "Sales manager opens the report, filters Q1 North region, drills from region → city → product."],
+        ["Frontend", "Power BI pages: Overview KPIs, Regional map/bar, Product leaderboard, MoM trend with slicers."],
+        ["API", "SQL views (v_sales_monthly, v_region_targets) — the semantic layer Power BI imports."],
+        ["Database", "Star schema: fact_sales + dim_product, dim_customer, dim_date, dim_region with target table."]
+      ],
+      "features": {
+        "must": ["SQL star schema + documented views", "KPI cards: revenue, orders, AOV, target achievement %", "Region leaderboard with drill-down to city", "Product category mix + top-10 products", "Month-over-month trend with % change", "Date slicers and a data dictionary page"],
+        "good": ["Forecast line (simple moving average)", "Target vs actual bullet chart per region", "Excel pivot twin for one KPI", "Page-level bookmarks for presentation mode"]
+      },
+      "concepts": [
+        { "t": "Fact vs dimension", "d": "Facts are measurable events; dimensions describe them. Example: fact_sales.amount (measure) analysed by dim_product.category (descriptor)." },
+        { "t": "Target achievement %", "d": "Actual revenue ÷ target for the same period — needs a target table at the right grain. Example: monthly region targets joined to monthly actuals." },
+        { "t": "Month-over-month (MoM) %", "d": "(This month − last month) ÷ last month. Example: Feb ₹8.4L vs Jan ₹7.2L → +16.7%." },
+        { "t": "Grain", "d": "What one row of the fact table means. Example: one row = one order line item, not one order header — totals differ if you confuse them." },
+        { "t": "Drill-down", "d": "Navigating from summary to detail along a hierarchy. Example: click North region → cities → individual products." }
+      ],
+      "stack": [
+        { "t": "SQL", "d": "All joins, aggregations and view-building — the non-negotiable analyst skill this project proves." },
+        { "t": "Power BI", "d": "The most requested BI tool in job posts; relationships, DAX basics and drill-through are directly transferable." },
+        { "t": "Excel", "d": "Fast validation of the same KPIs and the format stakeholders still email around." }
+      ],
+      "data": [
+        { "table": "fact_sales", "fields": "order_id, order_date, product_id, customer_id, qty, unit_price, revenue", "sample": "O-20261, 2026-02-14, P-088, C-4412, qty=2, unit_price=1299, revenue=2598 (sample data)" },
+        { "table": "dim_product", "fields": "product_id, name, category, sub_category, mrp", "sample": "P-088, 'Aero Bottle 1L', Drinkware, Bottles, 1499 (sample data)" },
+        { "table": "region_targets", "fields": "region, month, target_revenue", "sample": "North, 2026-02, 900000 (sample data)" }
+      ],
+      "output": "A .pbix with 4 pages + SQL scripts + Excel twin, refreshed from one CSV/db load, with README screenshots and a data dictionary. Numbers reconcile between SQL, Excel and Power BI.",
+      "challenges": [
+        { "p": "Revenue double-counts when joining product attributes one-to-many.", "a": "Confirm dimension uniqueness (product_id unique) before joining; use COUNT(DISTINCT order_id) for orders." },
+        { "p": "Targets at month grain explode when joined to daily facts.", "a": "Aggregate facts to month×region first, then join targets — or divide targets evenly only if the business says so." },
+        { "p": "MoM shows NULL for the first month.", "a": "Handle with DAX time intelligence (DATEADD) on a marked date table, or NULLIF and display '—'." }
+      ],
+      "career": {
+        "role": "Business / BI Analyst",
+        "skills": ["SQL for reporting", "Dimensional modelling", "Dashboard design"],
+        "pitch": "I built a sales BI system end-to-end: star schema in SQL, target-vs-actual at correct grain, MoM measures in DAX and a 4-page drill-down report whose KPIs reconcile exactly with hand-written SQL."
+      }
+    },
+    "roadmap": [
+      { "title": "Profile and clean the raw sales CSV", "goal": "Known-quality dataset with a written cleaning log.", "what": "Load orders/products/customers CSVs; check nulls, duplicates, negative qty, price outliers and date formats. Fix: dedupe on order line, drop or flag negative qty, standardise dates to yyyy-mm-dd. Log every rule applied.", "code": { "lang": "python", "snippet": "import pandas as pd\ndf = pd.read_csv('orders.csv', parse_dates=['order_date'])\nprint(df.isna().mean().round(3))\nprint(df.duplicated(['order_id','product_id']).sum())\ndf = df.drop_duplicates(['order_id','product_id'])\ndf = df[df.qty > 0]" }, "doneWhen": "Cleaning notebook/log shows before→after row counts for each rule.", "mistake": "Fixing negatives by absolute value — that invents revenue; drop or investigate them.", "stuck": { "errors": ["Dates parse as object → specify format= or dayfirst correctly.", "Row count drops >20% → your dedupe key isn't unique; inspect samples."], "hints": ["Keep raw CSVs immutable; write cleaned to data/clean/.", "One row per rule in the cleaning log."], "topics": ["Data quality checks", "Reproducible cleaning"] } },
+      { "title": "Star schema in SQL", "goal": "fact_sales + 4 dims with keys and indexes.", "what": "Create dim_date (from a generated calendar), dim_product, dim_customer, dim_region (or region column on customer), and fact_sales with FKs. Load cleaned data; index fact.order_date and FKs.", "code": { "lang": "sql", "snippet": "CREATE TABLE fact_sales (\n  order_id TEXT, order_date DATE NOT NULL,\n  product_id INT REFERENCES dim_product,\n  customer_id INT REFERENCES dim_customer,\n  qty INT CHECK (qty>0), unit_price NUMERIC(10,2),\n  revenue NUMERIC(10,2) GENERATED ALWAYS AS (qty*unit_price) STORED,\n  PRIMARY KEY (order_id, product_id));\nCREATE INDEX idx_fact_date ON fact_sales(order_date);" }, "doneWhen": "JOIN fact → dims returns names/categories; COUNT(*) matches cleaned CSV rows.", "mistake": "Revenue stored inconsistently with qty×price — use a generated column or compute in the view, never both ways.", "stuck": { "errors": ["FK violation → product in orders missing from dim; left-join check first.", "Calendar dim missing dates → generate with generate_series / recursive CTE."], "hints": ["Primary key = grain statement of the fact table.", "Keep money as NUMERIC not FLOAT."], "topics": ["Dimensional modelling", "Referential checks"] } },
+      { "title": "SQL views for reporting", "goal": "Three reusable views matching dashboard needs.", "what": "Write v_sales_monthly (month, region, revenue, orders, aov), v_region_targets (actual vs target with achievement %), v_top_products (rank by revenue within category).", "code": { "lang": "sql", "snippet": "CREATE VIEW v_sales_monthly AS\nSELECT date_trunc('month', f.order_date) AS month,\n       c.region, SUM(f.revenue) AS revenue,\n       COUNT(DISTINCT f.order_id) AS orders,\n       SUM(f.revenue)/NULLIF(COUNT(DISTINCT f.order_id),0) AS aov\nFROM fact_sales f JOIN dim_customer c USING (customer_id)\nGROUP BY 1, 2;" }, "doneWhen": "Manual Excel check of one month+region equals the view output to the paisa.", "mistake": "COUNT(order_id) instead of COUNT(DISTINCT …) at order grain — inflates order counts on multi-line orders.", "stuck": { "errors": ["AOV NaN → no orders in slice; NULLIF guard handles it.", "Month is timestamp in output → cast to DATE for BI."], "hints": ["Put units in column names (revenue_inr).", "Grants/comments on views document them for reviewers."], "topics": ["SQL views", "Grain-safe aggregation"] } },
+      { "title": "Power BI model + measures", "goal": "Imported model with relationships and explicit DAX.", "what": "Load the three views, mark dim_date as date table, relationships: fact→dims single direction. Create measure table: [Revenue], [Orders], [AOV], [Target], [Achievement%], [MoM%]. Format each.", "code": { "lang": "DAX", "snippet": "Revenue := SUM(fact_sales[revenue])\nOrders := DISTINCTCOUNT(fact_sales[order_id])\nAOV := DIVIDE([Revenue], [Orders])\nAchievement% := DIVIDE([Revenue], [Target])\nMoM% := DIVIDE([Revenue] - [Revenue -1m], [Revenue -1m])\nRevenue -1m := CALCULATE([Revenue], DATEADD(dim_date[date], -1, MONTH))" }, "doneWhen": "Cards match SQL view for same slicer selection; MoM computes on every page.", "mistake": "Implicit measures (auto-sum) mixed with explicit — turn off auto and define all measures explicitly for consistency.", "stuck": { "errors": ["DATEADD errors → date column not marked/typed as date.", "Achievement >300% → target grain mismatch; check join grain."], "hints": ["One measure table at the top of the model view.", "Format % measures as percentage with 1 decimal."], "topics": ["DAX time intelligence", "Relationship cardinality"] } },
+      { "title": "Overview page", "goal": "A single-screen executive summary.", "what": "Page 1: KPI cards (Revenue, Orders, AOV, Achievement%), a MoM trend line, region bar sorted by revenue, and slicers for date range + category. Keep layout clean: cards top, chart below, slicers right.", "code": { "lang": "text", "snippet": "Overview\n┌──────────────────────────────────────────┐\n│ Revenue | Orders | AOV | Achievement%   │  ← cards\n├────────────────────────────┬─────────────┤\n│ MoM trend (line)           │ Region bar  │\n├────────────────────────────┴─────────────┤\n│ Slicers: Date range · Category · Region  │\n└──────────────────────────────────────────┘" }, "doneWhen": "Changing one slicer updates every visual consistently; numbers match SQL.", "mistake": "Too many visuals — five well-chosen beats fifteen; cut anything that doesn't answer an executive question.", "stuck": { "errors": ["Cards don't react → slicer not connected; check 'Edit interactions'.", "Trend x-axis out of order → sort by the date column, not the label."], "hints": ["Use the 'Mobile layout' view to check small screens.", "Add a reset-filters bookmark."], "topics": ["Report design", "Visual hierarchy"] } },
+      { "title": "Regional + product drill pages", "goal": "Drill-through from summary to detail.", "what": "Page 2: region bar + map visual, table of city×region with achievement %; set drill-through on city. Page 3: product category donut + top-10 product bar with a drill-through to product detail (orders, customers, monthly trend).", "code": { "lang": "text", "snippet": "Drill-through setup:\n- Product page → Drill through from: fact_sales[product_id]\n- Keep 'Back' button enabled\n- Detail card: revenue, orders, top3 customers for that product" }, "doneWhen": "Right-click a bar → Drill through shows only that slice, with working Back.", "mistake": "Drill-through page with too many filters — it shows blank for some selections; add a 'no data' hint.", "stuck": { "errors": ["Back button missing → add Button → Back on the drill page.", "Cross-filter conflicts → set visual interactions to filter only where intended."], "hints": ["Drill pages don't appear in the page strip — that's normal.", "Test every hierarchy level before demoing."], "topics": ["Drill-through", "Visual interactions"] } },
+      { "title": "Excel twin + validation pack", "goal": "Numbers trusted by cross-check.", "what": "Rebuild Revenue, Orders and Achievement% in Excel pivots from the same cleaned CSV. Screenshot both tools side by side; document any intentional difference (e.g., rounding). Add a Data Dictionary sheet.", "code": { "lang": "text", "snippet": "Excel:\n- data sheet (cleaned rows)\n- Pivot: rows=region, month; values=SUM(revenue), distinct orders\n- measures sheet: =SUMIFS(...) / =SUM(...)/COUNTIF(...)\n- dictionary: column | meaning | source view" }, "doneWhen": "Excel and Power BI match to 2 decimals for 3 random slices.", "mistake": "Different filters applied in each tool during comparison — fix identical slices first.", "stuck": { "errors": ["Small mismatch → rounding or distinct-count vs count; reconcile explicitly.", "Pivot slow → data >100k rows; use Power Pivot data model."], "hints": ["Automate comparison with a small SQL query both sides quote.", "Label all sample data."], "topics": ["Reconciliation", "Pivot tables"] } },
+      { "title": "Publish + README demo script", "goal": "A report others can open and a story you can tell.", "what": "Publish to Power BI service (or export PDF per page), write README: schema diagram, 5 key SQL snippets, measure definitions, screenshots, and a30-second walkthrough. Commit .pbix, SQL and Excel files.", "code": { "lang": "bash", "snippet": "psql -f sql/01_schema.sql -f sql/02_views.sql\n# Power BI: Home → Publish → workspace\n# README images: docs/screenshots/overview.png, drill.png, excel_vs_pbi.png" }, "doneWhen": "Reviewer rebuilds from SQL and sees your README numbers; .pbix opens with no missing sources.", "mistake": "Absolute file paths in the .pbix — use relative or parameters so others can refresh.", "stuck": { "errors": ["Refresh fails for reviewer → data source path; parameterise the CSV folder.", "Publish blocked → use a free Pro trial workspace or share .pbix + PDF."], "hints": ["Record a screen-capture walkthrough.", "State 'sample data' in README prominently."], "topics": ["Report publishing", "Demo storytelling"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "SQL client (SQLite/Postgres), Power BI Desktop (free), Excel/LibreOffice, Python optional for generation." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd sales-dashboard\npython scripts/generate_sales.py --seed 3     # sample data → data/*.csv\npsql -f sql/01_schema.sql -f sql/02_load.sql -f sql/03_views.sql\n# open sales_dashboard.pbix → Transform data to point at data/ folder" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "sales-dashboard/\n├── data/\n│   ├── orders.csv  products.csv  customers.csv  region_targets.csv  (sample data)\n│   └── clean/                 # output of cleaning step\n├── sql/01_schema.sql  02_load.sql  03_views.sql\n├── scripts/generate_sales.py\n├── excel/sales_kpi_twin.xlsx\n├── sales_dashboard.pbix\n├── docs/screenshots/\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Schema", "p": "Fact at order-line grain; dimensions for product, customer, date; target table at region×month grain. Sample rows are sample data." },
+        { "code": { "lang": "sql", "snippet": "fact_sales(order_id, product_id, customer_id, order_date, qty, unit_price, revenue)\ndim_product(product_id PK, name, category, sub_category, mrp)\ndim_customer(customer_id PK, name, city, region)\ndim_date(date PK, month, quarter, year, is_weekend)\nregion_targets(region, month, target_revenue)\n-- sample: O-20261 | P-088 | C-4412 | 2026-02-14 | 2 | 1299 | 2598" } }
+      ],
+      "errors": [
+        { "h": "KPI mismatch after adding a product join", "p": "Symptom: revenue jumps. Fix: dimension not unique (duplicate product_id) — dedupe dims before joining or aggregate facts first." },
+        { "h": "Achievement% shows thousands", "p": "Symptom: 4500%. Fix: target joined at wrong grain (month target against daily rows) — aggregate actuals to target grain first." },
+        { "h": "MoM blank on first month", "p": "Symptom: NULL. Fix: DATEADD on marked date table, or display '—' via IF NOT ISBLANK." },
+        { "h": "Drill-through shows all data", "p": "Symptom: no filtering. Fix: the drill field isn't on the target page — add a card using that column so the filter applies." }
+      ],
+      "testing": [
+        "SQL sum(revenue) = Power BI Revenue card for same filters",
+        "Orders uses DISTINCTCOUNT — matches manual count on a 3-line order",
+        "Achievement% per region matches region_targets join in SQL",
+        "Excel pivot reproduces one month's revenue exactly",
+        "Drill-through from region bar filters to one region",
+        "MoM% on trend page equals hand calculation for two months"
+      ],
+      "deploy": [
+        { "h": "Share", "p": "Publish to Power BI service and share a view link, or commit .pbix + per-page PDF exports for reviewers without Power BI installed." },
+        { "code": { "lang": "text", "snippet": "Power BI Desktop → File → Publish → workspace\nShare → 'People in my organization with the link can view'\n\nGitHub: git add sales_dashboard.pbix docs/ && git commit -m \"Dashboard v1\"" } },
+        { "h": "README checklist", "p": "Schema diagram, screenshots of all pages, measure list with formulas, Excel-vs-PBI validation image, sample-data disclaimer." }
+      ],
+      "resume": [
+        "Cleaned and star-schematised a sales dataset (fact at order-line grain + product/customer/date dims) with indexed SQL views for monthly, target and product KPIs.",
+        "Built a 4-page Power BI report — KPI cards, MoM time-intelligence measures, region drill-through and product leaderboard — reconciled to SQL and an Excel pivot within 2 decimals.",
+        "Documented grain, measures and cleaning rules so the report can be refreshed and audited by anyone."
+      ],
+      "interview": [
+        { "q": "What is the grain of your fact table?", "a": "One row per order line (order_id + product_id), so revenue sums correctly while orders need DISTINCTCOUNT." },
+        { "q": "How did you compute target achievement?", "a": "Aggregated actuals to the target's grain (region × month) before dividing — joining monthly targets to daily facts would multiply them." },
+        { "q": "Explain your MoM measure.", "a": "DATEADD of the revenue measure −1 month on a marked date table, wrapped in DIVIDE to handle the first month gracefully." },
+        { "q": "How do you know the dashboard numbers are right?", "a": "Three-way reconciliation: hand SQL, Excel pivot and DAX on identical slicer selections, documented in the validation pack." },
+        { "q": "When would you choose DirectQuery over Import?", "a": "Import for this size for speed; DirectQuery only when live data and refresh latency matter more than report performance." }
+      ]
+    }
+  },
+  "p07": {
+    "status": "Unverified",
+    "title": "Web-Scraping Pipeline",
+    "difficulty": "Medium",
+    "role": "Data Science",
+    "tech": ["Python", "BeautifulSoup", "Airflow"],
+    "estimatedTime": "2–3 weeks part-time",
+    "prerequisites": ["Python: requests, classes, try/except", "HTML basics (tags, classes, ids)", "Command line + cron concepts"],
+    "summary": "A scheduled pipeline that scrapes job postings, cleans and deduplicates them, stores them in SQLite/Postgres, and surfaces new roles daily — the exact offline method behind Lakshya AI's role-guide refresh workflow.",
+    "info": {
+      "whatItIs": "Code that reads public web pages and turns them into structured rows: title, company, skills, location, posted date — then runs on a schedule so the dataset stays fresh. Real-life example: every time a job board shows '142 new Data Analyst posts today', a pipeline like this collected and deduplicated them overnight.",
+      "problem": "Manual copy-paste of listings is slow, error-prone and impossible to keep current; researchers and analysts need recurring structured data. Who faces it: data analysts, market researchers, HR-tech teams. Why it matters: scraping + scheduling + cleaning is a bread-and-butter automation skill — and doing it politely (rate limits, robots rules) is what separates a professional from someone who gets blocked.",
+      "flow": [
+        ["User", "Analyst runs the DAG (manually or on schedule) and queries the resulting table."],
+        ["Frontend", "Airflow UI (or a CLI runner) showing task status, logs and run history."],
+        ["API", "Fetcher (requests/BeautifulSoup) → parser → normaliser → dedupe → loader, each a separate task/function."],
+        ["Database", "SQLite/Postgres tables: raw_pages (optional), postings, posting_runs with run metadata."]
+      ],
+      "features": {
+        "must": ["Fetcher with timeout, retries and polite delay", "Parser mapping HTML → typed posting dict", "Normaliser: lowercase skills, canonical locations, date parsing", "Dedupe on (title, company, url_hash)", "SQLite/Postgres loader + run log", "Scheduler: Airflow DAG (or cron fallback) running daily", "README with ethics + ToS note"],
+        "good": ["Change detection: only store new/changed postings", "Skill frequency aggregation job (feeds a roles.json style output)", "Slack/email alert on run failure", "Proxy/backoff handling for429 responses"]
+      },
+      "concepts": [
+        { "t": "Polite scraping", "d": "Respect robots.txt, rate-limit requests and identify your contact. Example: one request per2 seconds with a custom User-Agent that includes your email." },
+        { "t": "Idempotent loads", "d": "Running the job twice doesn't duplicate data. Example: INSERT … ON CONFLICT (url_hash) DO UPDATE keeps one row per posting." },
+        { "t": "Extraction vs normalisation", "d": "Parsing pulls raw strings; normalising makes them comparable. Example: 'Bengaluru / Bangalore' both → 'Bangalore'." },
+        { "t": "DAG (Directed Acyclic Graph)", "d": "Airflow's unit of work: tasks with dependencies and no cycles. Example: fetch → parse → clean → load, with load waiting on clean." },
+        { "t": "Backoff on rate limits", "d": "On HTTP429, wait progressively longer instead of hammering. Example: 2s → 8s → 30s, then fail the task visibly." }
+      ],
+      "stack": [
+        { "t": "Requests + BeautifulSoup", "d": "The standard lightweight pair for HTML scraping — no browser automation needed for static pages." },
+        { "t": "Airflow", "d": "Industry scheduler: retries, logs, monitoring and dependency management out of the box; its concepts transfer to every orchestration tool." },
+        { "t": "SQLite/Postgres", "d": "Structured storage with unique constraints that enforce dedupe at the database level, not just in Python." }
+      ],
+      "data": [
+        { "table": "postings", "fields": "id, url_hash UNIQUE, title, company, location, skills_json, salary_text, posted_at, first_seen_at", "sample": "url_hash=a91f…, title='Data Analyst', company='Sample Retail Co', location='Remote', skills=[SQL,Excel], posted_at=2026-02-14 (sample data)" },
+        { "table": "posting_runs", "fields": "run_id, started_at, finished_at, status, fetched, new, failed", "sample": "run_id=20260214_0200, fetched=412, new=37, failed=2 (sample data)" },
+        { "table": "raw_pages (optional)", "fields": "url, fetched_at, html_gzip", "sample": "gzip blob for re-parsing without refetching (sample data)" }
+      ],
+      "output": "A repo with dag.py (or run.py + cron line), scraper package (fetch/parse/normalise/load), SQLite db, tests using saved HTML fixtures, run logs, and a README that documents sources, rate limits and the refresh schedule.",
+      "challenges": [
+        { "p": "The site changes its HTML and parsing silently breaks.", "a": "Fail loudly: assert required fields exist, keep HTML fixtures in tests, and alert when zero postings parse." },
+        { "p": "Duplicate listings under slightly different titles.", "a": "Normalise then hash (lowercase title+company) and rely on the UNIQUE constraint; keep a similarity review list for near-dupes." },
+        { "p": "Being blocked or harming the site.", "a": "Rate-limit, honour robots.txt and cache pages; if blocked, switch to an official API or RSS if available." }
+      ],
+      "career": {
+        "role": "Data Engineer / Analyst Automation",
+        "skills": ["HTML parsing", "Idempotent data pipelines", "Workflow scheduling"],
+        "pitch": "I built a scheduled scraping pipeline: polite fetcher with backoff, BeautifulSoup parsing with fixture tests, normalisation and DB-level dedupe, orchestrated by an Airflow DAG with run logs — a clean fetch→parse→clean→load system."
+      }
+    },
+    "roadmap": [
+      { "title": "Inspect the target pages legally", "goal": "A written spec of what you'll extract and under what rules.", "what": "Pick a public site you're allowed to test (your own mock site or a page permitting scraping). Read robots.txt, note the HTML structure of one listing (selectors for title/company/location), and save2–3 example pages as tests/fixtures/*.html.", "code": { "lang": "bash", "snippet": "curl -s https://example-jobs.test/robots.txt | head\n# save fixtures while browsing manually\ncurl -s https://example-jobs.test/search?q=data+analyst \\\n  -o tests/fixtures/search_page_1.html" }, "doneWhen": "Fixture HTML files committed and a selector notes file lists title/company/location selectors.", "mistake": "Skipping robots.txt / ToS — write the ethics section first so boundaries are explicit.", "stuck": { "errors": ["Page needs JS → static fetch gets empty div; consider an API endpoint the page calls (check DevTools Network) or a headless browser (document the cost).", "403 on curl → set a browser-like User-Agent with contact info."], "hints": ["Prefer the site's own JSON API when one exists.", "Save every page you parse as a fixture — it becomes your test suite."], "topics": ["robots.txt", "HTML inspection"] } },
+      { "title": "Fetcher module with retry + delay", "goal": "A fetch(url) you can trust in a loop.", "what": "Implement fetch with: session reuse, timeout=10, retries with exponential backoff on 5xx/429, a 2s inter-request delay, custom User-Agent, and optional gzip cache to raw_pages.", "code": { "lang": "python", "snippet": "import time, requests\nS = requests.Session()\nS.headers['User-Agent'] = 'LakshyaResearchBot/0.1 (+you@example.com)'\ndef fetch(url, tries=3):\n    for i in range(tries):\n        r = S.get(url, timeout=10)\n        if r.status_code == 200: return r.text\n        if r.status_code == 429: time.sleep(2 ** i * 4); continue\n        time.sleep(2 ** i)\n    raise RuntimeError(f'fetch failed: {url}')" }, "doneWhen": "fetch returns HTML for a fixture URL and raises cleanly after3 failed tries.", "mistake": "No delay between requests — that's how you get rate-limited and look like an attack.", "stuck": { "errors": ["SSL errors → verify=True is correct; don't disable it, fix your CA store.", "Timeout on slow page → increase timeout, not retries blindly."], "hints": ["Log status + elapsed for every request.", "Make delay configurable via env var for testing."], "topics": ["HTTP retries", "Backoff strategies"] } },
+      { "title": "Parser: HTML → typed dicts", "goal": "BeautifulSoup extraction with field validation.", "what": "parse_page(html) returns a list of dicts: title, company, location, url, posted_text. Use CSS selectors from your notes; strip whitespace; raise/collect errors when a required field is missing; record parse failures per page.", "code": { "lang": "python", "snippet": "from bs4 import BeautifulSoup\ndef parse_page(html):\n    soup = BeautifulSoup(html, 'html.parser')\n    out = []\n    for card in soup.select('div.job-card'):\n        title = card.select_one('h2.title')\n        if not title: continue          # skip malformed card\n        out.append({'title': title.get_text(strip=True),\n                    'company': card.select_one('.company').get_text(strip=True),\n                    'url': card.a['href']})\n    return out" }, "doneWhen": "Parsing a fixture yields the exact expected rows (unit test passes).", "mistake": "Assuming every card has all fields — always guard with select_one None checks.", "stuck": { "errors": ["NoneType get_text → missing guard on select_one result.", "0 rows from a live page → selectors stale; compare with saved fixture diff."], "hints": ["Return (rows, errors) so the DAG can alert on error spikes.", "Keep selectors in one config dict at the top."], "topics": ["CSS selectors", "Defensive parsing"] } },
+      { "title": "Normalisation + dedupe", "goal": "Clean, canonical rows with stable identity keys.", "what": "normalise(row): trim/lowercase title for matching (keep original for display), canonical location map (Bengaluru→Bangalore), parse posted_text → date where possible, extract skills via a keyword list, compute url_hash = sha256(canonical_url).", "code": { "lang": "python", "snippet": "import hashlib, re\ndef normalise(r):\n    r['title_norm'] = re.sub(r'\\s+', ' ', r['title']).lower()\n    r['location'] = LOC_MAP.get(r['location'].lower(), r['location'])\n    r['url_hash'] = hashlib.sha256(r['url'].encode()).hexdigest()\n    r['skills'] = sorted({s for s in SKILLS if s.lower() in r['title_norm']})\n    return r" }, "doneWhen": "Same posting scraped twice produces identical url_hash and title_norm.", "mistake": "Hashing the raw url with tracking params (utm_*) — strip query noise before hashing.", "stuck": { "errors": ["Duplicates persist → hash includes session ids; canonicalise scheme/host/trailing slash.", "Skills always empty → your keyword list case doesn't match title_norm."], "hints": ["Keep a LOC_MAP and SKILLS list as data files, not hardcoded in functions.", "Store both raw and normalised values for debugging."], "topics": ["Canonicalisation", "Content hashing"] } },
+      { "title": "Loader with database constraints", "goal": "Idempotent writes enforced by the DB.", "what": "Create postings table with UNIQUE(url_hash) and posting_runs table. load(rows, run_id): upsert each row (ON CONFLICT DO UPDATE), count inserted vs updated, write run stats. Wrap the whole load in a transaction.", "code": { "lang": "python", "snippet": "INSERT INTO postings (url_hash, title, company, location, skills_json, posted_at, first_seen_at)\nVALUES (?, ?, ?, ?, ?, ?, now())\nON CONFLICT (url_hash) DO UPDATE SET\n  title=excluded.title, skills_json=excluded.skills_json;\n-- then: INSERT INTO posting_runs (run_id, fetched, new, failed) VALUES (...)" }, "doneWhen": "Running the loader twice leaves row counts unchanged and run log has two entries.", "mistake": "Autocommit per row without a run log — you can't tell what happened; always record run stats.", "stuck": { "errors": ["UNIQUE violation crash → you used INSERT without ON CONFLICT.", "Counts wrong → 'new' should be changes()==1 on insert, not len(rows)."], "hints": ["Transactions keep partial runs from half-loading.", "Store skills as JSON text for portability."], "topics": ["Upsert patterns", "Run auditing"] } },
+      { "title": "Orchestrate: Airflow DAG (cron fallback)", "goal": "Daily scheduled run with retries and visible status.", "what": "Write dags/job_postings.py: tasks fetch → parse → normalise → load with depends_on, schedule '@daily', retries=2 with exponential backoff, on_failure_callback alerting. Provide run.py + crontab line as a no-Airflow fallback.", "code": { "lang": "python", "snippet": "with DAG('job_postings', schedule='@daily', retries=2,\n        retry_delay=timedelta(minutes=5), default_args={'owner':'you'}) as dag:\n    fetch >> parse >> clean >> load\n# fallback crontab:\n# 0 2 * * * cd ~/pipeline && .venv/bin/python run.py >> logs/run.log 2>&1" }, "doneWhen": "Airflow UI (or cron log) shows a successful daily run with task durations.", "mistake": "Doing all work in one monolithic task — failures become unattributable; split by stage.", "stuck": { "errors": ["DAG not visible → file in wrong dags/ folder or syntax error (check UI import errors).", "Cron runs but empty results → cron's PATH lacks your venv; use absolute python path."], "hints": ["Start with run.py manually; add Airflow once logic is stable.", "Set catchup=False to avoid backfill storms."], "topics": ["Workflow orchestration", "Cron scheduling"] } },
+      { "title": "Tests with HTML fixtures", "goal": "CI-friendly tests that never hit the network.", "what": "pytest: parse fixtures → expected rows; normalise invariants (idempotent hash); loader test against an in-memory SQLite; a contract test that fails if required selectors are missing from a saved 'live sample' page.", "code": { "lang": "python", "snippet": "def test_parse_fixture():\n    html = Path('tests/fixtures/search_page_1.html').read_text()\n    rows = parse_page(html)\n    assert len(rows) == 20\n    assert rows[0]['title'] == 'Data Analyst'\n\ndef test_load_idempotent(tmp_db):\n    load(rows, run_id='t1'); n1 = count(tmp_db)\n    load(rows, run_id='t2'); assert count(tmp_db) == n1" }, "doneWhen": "pytest green offline; intentionally breaking a selector makes a test fail.", "mistake": "Tests that call the live site — they break CI and hammer others' servers; fixtures only.", "stuck": { "errors": ["Fixture test passes, live fails → page changed; refresh fixture under a reviewed change.", "SQLite locked in parallel tests → use in-memory DB per test."], "hints": ["Snapshot refresh is an explicit, reviewed process.", "Test normalise() with tricky inputs: unicode, empty, extra spaces."], "topics": ["Fixture testing", "Test isolation"] } },
+      { "title": "Aggregation output + README ethics", "goal": "A daily skill-frequency summary and honest docs.", "what": "Add an aggregate step producing skill_counts.json (skill → count of new postings) shaped like a roles.json feed. README: architecture diagram, schedule, rate-limit policy, robots/ToS stance, how to run, sample output, and failure alerting.", "code": { "lang": "python", "snippet": "from collections import Counter\nc = Counter(s for r in new_rows for s in r['skills'])\nPath('out/skill_counts.json').write_text(\n    json.dumps({'date': today, 'counts': c.most_common()}, indent=2))" }, "doneWhen": "After a run, out/skill_counts.json exists; README explains sources, limits and how to stop the job.", "mistake": "Publishing scraped content verbatim — aggregate counts only; don't republish full listings.", "stuck": { "errors": ["Counts always empty → skills extraction runs before normalisation.", "README claims accuracy you don't have — state coverage limits honestly."], "hints": ["Include run history table in README.", "Document how to unpublish/delete data on request."], "topics": ["Aggregation jobs", "Data ethics documentation"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Python 3.10+, requests, beautifulsoup4, pytest; Airflow optional (Docker image recommended) — cron works as fallback." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd job-scrape-pipeline\npython -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt\npython run.py --once            # manual run against fixtures/live (your choice)\npytest                          # offline fixture tests" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "job-scrape-pipeline/\n├── dags/job_postings.py     # Airflow DAG\n├── pipeline/\n│   ├── fetch.py             # polite HTTP client\n│   ├── parse.py             # BeautifulSoup → dicts\n│   ├── normalise.py         # canonicalisation + hash\n│   ├── load.py              # upsert + run log\n│   └── config.py            # selectors, LOC_MAP, SKILLS, delay\n├── run.py                   # cron-friendly entrypoint\n├── tests/\n│   ├── fixtures/*.html      # saved pages\n│   └── test_pipeline.py\n├── data/postings.db         # sqlite (gitignore if large)\n├── out/skill_counts.json\n└── README.md                # includes ethics section" } }
+      ],
+      "database": [
+        { "h": "Tables", "p": "postings is keyed by url_hash for idempotent upserts; posting_runs audits every execution. Sample rows are sample data." },
+        { "code": { "lang": "sql", "snippet": "CREATE TABLE postings (\n  id INTEGER PRIMARY KEY,\n  url_hash TEXT UNIQUE NOT NULL,\n  title TEXT, company TEXT, location TEXT,\n  skills_json TEXT, posted_at TEXT,\n  first_seen_at TEXT DEFAULT (datetime('now')),\n  last_seen_at TEXT);\nCREATE TABLE posting_runs (\n  run_id TEXT PRIMARY KEY, started_at TEXT, finished_at TEXT,\n  status TEXT, fetched INT, new INT, updated INT, failed INT);\n-- sample: url_hash='a91f…', title='Data Analyst', company='Sample Retail Co'" } }
+      ],
+      "errors": [
+        { "h": "Parser suddenly returns 0 rows", "p": "Symptom: run logs show fetched>0, parsed=0. Fix: site changed markup — diff against your saved fixture, update selectors in config.py, refresh fixture in the same PR." },
+        { "h": "429 Too Many Requests storms", "p": "Symptom: mass failures. Fix: honour Retry-After, exponential backoff (4s/16s/64s), lower request rate, and pause the DAG rather than retrying hard." },
+        { "h": "Duplicates keep appearing", "p": "Symptom: same job twice. Fix: hash canonical URL (strip utm_*, trailing slash, lowercase host) and let UNIQUE(url_hash) upsert." },
+        { "h": "Cron ran nothing", "p": "Symptom: no log file. Fix: cron has a minimal PATH — use absolute interpreter path and cd in the crontab line; log stdout+stderr." }
+      ],
+      "testing": [
+        "Fixture parse test: expected rows from saved HTML",
+        "Normalise idempotence: normalise(normalise(x)) == normalise(x)",
+        "Load twice → row count unchanged; two run-log entries",
+        "Backoff test: mocked 429 then200 succeeds",
+        "Contract test fails when required selector disappears",
+        "Full run.py --once on fixtures completes < 10s offline"
+      ],
+      "deploy": [
+        { "h": "Schedule it", "p": "Simplest: cron on any Linux box/VPS with an absolute venv path. Better: Airflow via Astro/LocalImage or docker-compose with the dags/ folder mounted." },
+        { "code": { "lang": "bash", "snippet": "# crontab -e\n0 2 * * * /home/you/.venv/bin/python /home/you/pipeline/run.py >> /home/you/pipeline/logs/run.log 2>&1\n\n# docker compose for Airflow (core services) — see official image docs\ndocker compose up -d" } },
+        { "h": "README must include", "p": "Sources and permission basis, rate limits, robots.txt stance, schedule, run history sample, failure alerts, and 'aggregate only — no republished listings' note." }
+      ],
+      "resume": [
+        "Built a polite scheduled scraping pipeline (requests + BeautifulSoup) with retries/backoff, defensive parsing against saved fixtures, canonicalisation and DB-level dedupe via UNIQUE(url_hash) upserts.",
+        "Orchestrated fetch→parse→normalise→load as an Airflow DAG (@daily, retries, failure alerts) with a cron fallback and full run-audit table.",
+        "Added offline pytest suite from HTML fixtures including a selector contract test; outputs skill-frequency JSON in a roles.json-style feed."
+      ],
+      "interview": [
+        { "q": "How do you scrape responsibly?", "a": "Honour robots.txt and ToS, identify the bot with contact info, rate-limit with backoff, cache pages, and aggregate rather than republish content." },
+        { "q": "How do you keep the pipeline idempotent?", "a": "Canonical URL hashing plus an INSERT … ON CONFLICT upsert, so re-runs update instead of duplicating, with a run-log table for auditing." },
+        { "q": "The site changed its HTML — what happens?", "a": "Contract tests against saved fixtures fail the run and alert; we diff the page, update selectors in config, and refresh fixtures in a reviewed change." },
+        { "q": "Airflow vs cron?", "a": "Cron is fine for one simple job; Airflow adds dependencies, retries, monitoring and history — and its DAG concepts transfer to every orchestrator." },
+        { "q": "How do you handle rate limiting?", "a": "Exponential backoff honouring Retry-After, reduced request rate, and pausing the DAG on persistent 429s instead of hammering the site." }
+      ]
+    }
+  },
+  "p08": {
+    "status": "Unverified",
+    "title": "Full-Stack URL Shortener",
+    "difficulty": "Medium",
+    "role": "Software Engineering",
+    "tech": ["Node.js", "React", "Redis", "Docker"],
+    "estimatedTime": "2–3 weeks part-time",
+    "prerequisites": ["JavaScript: async/await, promises", "HTTP basics (POST/GET, redirects)", "React forms and hooks"],
+    "summary": "The classic system-design project, fully built: generate short codes, resolve redirects with301/302, track click analytics, add rate limiting, load-test it, and ship the whole thing with Docker Compose — API + React UI + Redis.",
+    "info": {
+      "whatItIs": "A service that turns a long URL into a short link (e.g., /ab3xK9) that redirects visitors and records who clicked, from where, and when. Real-life example: every bit.ly link under a YouTube video, an SMS offer code, or a QR sticker on a poster is this exact system.",
+      "problem": "Long URLs break in SMS/QR, can't be remembered, and give no click insight. Who faces it: marketers, developers, anyone sharing links at scale. Why it matters: building it touches hashing/collision handling, caching, redirects, analytics pipelines and rate limiting — a compact way to prove full-stack + system-design competence.",
+      "flow": [
+        ["User", "Visits /ab3xK9 in a browser or scans a QR code."],
+        ["Frontend", "React app: create form (paste URL → get short link), list of your links with click counts, stats page."],
+        ["API", "Node/Express: POST /api/shorten validates URL, generates code; GET /:code issues301/302 and fires an async click event."],
+        ["Database", "Redis: code→URL mapping (fast reads) + Redis hashes/lists for click analytics; Postgres optional for durable storage."]
+      ],
+      "features": {
+        "must": ["POST /api/shorten with URL validation + custom alias option", "GET /:code →301/302 redirect", "Click logging: timestamp, referrer, country/city (via header), user agent", "Stats endpoint + React stats page (clicks over time)", "Rate limiting per IP", "Docker Compose (api + web + redis)", "Load test showing RPS before/after caching"],
+        "good": ["Expiry/TTL links", "QR code generation for each link", "Bulk shorten endpoint", "Basic auth or API keys for the dashboard", "Link click cap (campaign mode)"]
+      },
+      "concepts": [
+        { "t": "301 vs 302 redirect", "d": "301 is permanent (browser caches it), 302 is temporary. Example: your branded links use302 so you can change the destination later." },
+        { "t": "Code generation & collisions", "d": "Base62 encode a counter or random bytes; handle the rare repeat. Example: 7 chars base62 ≈ 3.5 trillion combos — check existence and regenerate on collision." },
+        { "t": "Cache-aside with Redis", "d": "Read Redis first; on miss, fall back to source of truth and repopulate. Example: hot link resolves in <1ms from Redis without touching Postgres." },
+        { "t": "Rate limiting (token bucket)", "d": "Allow N requests per window per IP to stop abuse. Example: 20 creates/minute/IP — excess gets429." },
+        { "t": "Async analytics", "d": "Redirect must not wait on analytics writes — queue the click event. Example: fire-and-forget insert; redirect responds in parallel." }
+      ],
+      "stack": [
+        { "t": "Node.js + Express", "d": "Event-loop I/O suits high-QPS redirect services; one language across API and React tooling." },
+        { "t": "Redis", "d": "Sub-millisecond reads for the hot code→URL map plus native TTLs for expiring links and counters for analytics." },
+        { "t": "React", "d": "Interactive dashboard: create links, view click charts — proves you can build both sides." },
+        { "t": "Docker Compose", "d": "One command spins api+web+redis — the demo reviewers actually run." }
+      ],
+      "data": [
+        { "table": "Redis key link:{code}", "fields": "type string, value = destination URL, optional TTL", "sample": "link:ab3xK9 → https://example.com/very/long/path?utm=… (sample data)" },
+        { "table": "Redis hash link:meta:{code}", "fields": "created_at, owner, clicks, expires_at", "sample": "clicks=142, created_at=2026-02-14T10:00:00Z (sample data)" },
+        { "table": "clicks (list/stream)", "fields": "ts, code, referrer, ua, ip_hash", "sample": "{\"ts\":\"2026-02-14T10:12:03Z\",\"code\":\"ab3xK9\",\"referrer\":\"instagram.com\"} (sample data)" }
+      ],
+      "output": "compose up → React UI where you create a link, open it, watch the click counter tick and a stats chart update; README with architecture diagram, load-test numbers and curl examples.",
+      "challenges": [
+        { "p": "Click counting must not slow the redirect.", "a": "Write analytics asynchronously (setImmediate/queue) after sending the302; never await the insert in the response path." },
+        { "p": "Random codes can collide (or be guessed/enumerated).", "a": "Check EXISTS before write with a retry loop; avoid sequential ids for public links; add rate limiting on creation." },
+        { "p": "Redis is fast but lossy if misconfigured.", "a": "Persist snapshots (RDB) or mirror links to Postgres if durability matters; document the tradeoff in README." }
+      ],
+      "career": {
+        "role": "Backend / Full-Stack Engineer",
+        "skills": ["Caching & redirects", "Rate limiting & abuse defence", "Load testing & capacity reasoning"],
+        "pitch": "I built a Dockerised URL shortener with Redis cache-aside resolution, collision-safe code generation, token-bucket rate limiting and async click analytics — then load-tested it and documented RPS and p95 latency in the README."
+      }
+    },
+    "roadmap": [
+      { "title": "Project scaffold: API + React + Redis", "goal": "Three services running with hello-world endpoints.", "what": "Create server/ (Express) and web/ (Vite React). Add compose.yaml with redis, api, web. /api/health returns {ok:true}; web proxies /api to api via Vite dev proxy.", "code": { "lang": "yaml", "snippet": "services:\n  redis: { image: redis:7-alpine }\n  api:\n    build: ./server\n    environment: { REDIS_URL: redis://redis:6379 }\n    depends_on: [redis]\n    ports: [\"4000:4000\"]\n  web:\n    build: ./web\n    ports: [\"3000:3000\"]" }, "doneWhen": "docker compose up → health JSON from api, React shell from web.", "mistake": "Web calling localhost:4000 from the browser — inside compose it must be http://api:4000 or a dev proxy.", "stuck": { "errors": ["ECONNREFUSED redis → service name not resolving; use compose network alias `redis`.", "CORS error → add cors() middleware or proxy in Vite."], "hints": ["One package.json per service.", "Healthcheck blocks in compose make startup order reliable."], "topics": ["Service networking", "Compose basics"] } },
+      { "title": "Shorten endpoint with validation", "goal": "POST /api/shorten returns a short code safely.", "what": "Validate URL (http/https, length ≤2048), optional custom alias (regex ^[A-Za-z0-9_-]{4,20}$), reject duplicates. Generate7-char base62 code from crypto.randomBytes; persist to Redis; return {code, shortUrl}.", "code": { "lang": "javascript", "snippet": "import { randomBytes } from 'node:crypto'\nconst b62 = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'\nfunction genCode(n = 7) {\n  const buf = randomBytes(n)\n  return [...buf].map(b => b62[b % b62.length]).join('')\n}\n// loop: while (await redis.exists(`link:${code}`)) code = genCode()" }, "doneWhen": "Valid URL →201 with code; bad URL →400; duplicate custom alias →409.", "mistake": "Using Math.random for codes — weak randomness; use crypto.randomBytes.", "stuck": { "errors": ["400 on valid URL → validator rejects query strings; allow them.", "Alias collision →409 handled; generation collision loop handles random case."], "hints": ["Strip whitespace and force protocol if user pasted bare domain (document it).", "Return full short URL for one-click copy."], "topics": ["Input validation", "Random generation"] } },
+      { "title": "Redirect endpoint + async click logging", "goal": "GET /:code redirects fast and logs clicks off the hot path.", "what": "Read Redis link:{code}; missing →404 page. Found → respond302 with Location, then asynchronously push a click event (timestamp, referrer, ua, ip hashed). Increment clicks counter. Support HEAD requests.", "code": { "lang": "javascript", "snippet": "app.get('/:code', async (req, res) => {\n  const url = await redis.get(`link:${req.params.code}`)\n  if (!url) return res.status(404).sendFile(NOT_FOUND)\n  res.redirect(302, url)\n  setImmediate(() => recordClick(req).catch(console.error))\n  redis.hincrby(`link:meta:${req.params.code}`, 'clicks', 1)\n})" }, "doneWhen": "Browser lands on destination; clicks counter increments; redirect latency stays low under load.", "mistake": "await recordClick before res.redirect — analytics latency sits in the user's redirect path.", "stuck": { "errors": ["404 on known code → key name mismatch (link: vs links:).", "Redirect loops → destination points back at your shortener; validate on create."], "hints": ["Hash IPs (sha256+salt) before storing — privacy.", "302 default; document when301 is safe."], "topics": ["HTTP redirects", "Non-blocking writes"] } },
+      { "title": "Stats API + React dashboard", "goal": "Per-link stats page with a clicks-over-time chart.", "what": "GET /api/links/:code/stats returns total clicks, daily buckets (from click events), top referrers, recent user agents. React page: list your links with counters and a line/bar chart (recharts) + copy-to-clipboard button.", "code": { "lang": "javascript", "snippet": "// server: bucket clicks by day\nconst events = await redis.lrange(`clicks:${code}`, 0, -1)\nconst byDay = events.map(e => JSON.parse(e))\n  .reduce((m, e) => { const d = e.ts.slice(0,10); m[d] = (m[d]||0)+1; return m }, {})" }, "doneWhen": "Opening a link5 times updates the chart after refresh; copy button copies the short URL.", "mistake": "Computing buckets on every request from a huge list — cap with LTRIM to last N clicks or use a Redis TIMEBUCKET key.", "stuck": { "errors": ["Stats empty but counter >0 → events stored under different key than stats reads.", "Chart x-axis unsorted → sort date keys ascending before render."], "hints": ["Paginate the link list.", "Empty-state design matters as much as the happy path."], "topics": ["Aggregation endpoints", "Chart data shaping"] } },
+      { "title": "Rate limiting + abuse protection", "goal": "Token-bucket limits per IP on creation and redirects.", "what": "Middleware: sliding window per IP —20 creates/min and300 redirects/min using Redis INCR + EXPIRE. Return429 with Retry-After. Add URL blocklist for obviously bad schemes (javascript:, data:).", "code": { "lang": "javascript", "snippet": "async function rateLimit(limit, windowSec) {\n  return (req, res, next) => {\n    const key = `rl:${req.ip}:${Math.floor(Date.now()/(windowSec*1000))}`\n    redis.incr(key).then(n => {\n      redis.expire(key, windowSec)\n      if (n > limit) return res.status(429).json({ error: 'Too many requests' })\n      next()\n    })\n  }\n}" }, "doneWhen": "21st create in a minute returns429; window slides correctly after expiry.", "mistake": "Key without a time bucket → one global counter forever. Include the window index in the key.", "stuck": { "errors": ["429 in tests → limits too low for load test; make limits env-configurable.", "Bypass via X-Forwarded-For spoofing → only trust proxy headers behind a known proxy."], "hints": ["Document limits in README.", "Different limits for create vs redirect — creation is the expensive/abusable op."], "topics": ["Rate limiting algorithms", "Proxy trust"] } },
+      { "title": "Load test + optimisation story", "goal": "Numbers: RPS and p95 with and without Redis.", "what": "Write a k6 or autocannon script: N=10k redirect requests against seeded codes. Record RPS, p95, error rate. Then benchmark the same against a Map/DB-only variant to show cache effect. Summarise in README with a table.", "code": { "lang": "bash", "snippet": "npm i -g autocannon\n# seed 1000 codes first\nautocannon -c 50 -d 15 http://localhost:4000/ab3xK9\n# compare: p95 with Redis vs with an in-memory Map (same machine)" }, "doneWhen": "README table shows measured RPS/p95 for both variants with the test config.", "mistake": "Benchmarking a single hot URL only — include a working set of1000 codes to reflect cache behaviour.", "stuck": { "errors": ["Numbers noisy → run3 rounds, report medians; close other processes.", "Errors during test → connection exhaustion; raise ulimit / keep-alive."], "hints": ["autocannon/k6 configs live in /load so results are reproducible.", "State hardware/OS in the README next to numbers."], "topics": ["Load testing", "Caching performance"] } },
+      { "title": "Dockerise fully + CI", "goal": "Production-shaped images and green pipeline.", "what": "Multi-stage Dockerfiles (build → slim runtime) for api and web; compose healthchecks; .dockerignore; GitHub Actions: lint (eslint), unit tests (vitest/jest), build both images on push.", "code": { "lang": "docker", "snippet": "FROM node:20-alpine AS build\nWORKDIR /app\nCOPY package*.json ./\nRUN npm ci\nCOPY . .\nRUN npm run build\nFROM node:20-alpine\nWORKDIR /app\nCOPY --from=build /app/dist ./dist\nCMD [\"node\", \"dist/index.js\"]" }, "doneWhen": "docker compose up --build from clean clone works; CI badge green in README.", "mistake": "Copying node_modules into images — use npm ci + multi-stage, add .dockerignore.", "stuck": { "errors": ["Build works locally, fails in CI → lockfile out of sync; commit package-lock.json.", "Image huge → multi-stage and alpine base."], "hints": ["Pin base image digests for security.", "Add a smoke test step hitting /api/health in CI."], "topics": ["Multi-stage builds", "CI pipelines"] } },
+      { "title": "README, architecture diagram and demo", "goal": "A repo a reviewer fully understands in 5 minutes.", "what": "README: problem, architecture diagram (browser → nginx/web → api → redis → destination), API table, run instructions, load-test results, limits (single Redis, no auth on stats yet), and a30-second GIF demo. Tag v1.0.", "code": { "lang": "bash", "snippet": "docker compose up --build\n# open http://localhost:3000 → create link → open it → watch stats\n# README sections:\n# 1 Problem 2 Architecture 3 API 4 Run 5 Load test 6 Roadmap" }, "doneWhen": "Fresh clone → compose up → full walkthrough works following only the README.", "mistake": "Omitting limits and future work — honesty about single-node Redis and missing auth reads as engineering maturity.", "stuck": { "errors": ["GIF too big → compress with gifsicle or record at low fps.", "Port conflicts → document how to change mapped ports."], "hints": ["API reference table with curl examples.", "Link to the load-test scripts."], "topics": ["Technical writing", "Demo preparation"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Node 18+, Docker Desktop, and a terminal. Redis runs via compose — no local install needed." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd url-shortener\ncd server && npm install\ncd ../web && npm install\ncd .. && docker compose up -d redis\nnpm run dev --prefix server    # api on :4000\nnpm run dev --prefix web       # web on :3000 (proxies /api)" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "url-shortener/\n├── server/\n│   ├── src/index.js       # express app\n│   ├── src/routes/links.js# shorten, redirect, stats\n│   ├── src/redis.js       # client + helpers\n│   ├── src/rateLimit.js\n│   └── test/links.test.js\n├── web/                   # React (Vite)\n│   ├── src/App.jsx        # create form + link list\n│   └── src/Stats.jsx      # chart page\n├── load/autocannon.js\n├── compose.yaml\n├── Dockerfile.api / Dockerfile.web\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Redis data layout", "p": "String keys for O(1) redirect reads, hashes for metadata, lists for recent click events (LTRIM capped). Sample values are sample data." },
+        { "code": { "lang": "text", "snippet": "link:ab3xK9            → \"https://example.com/very/long?utm=…\"  (string, optional TTL)\nlink:meta:ab3xK9       → { created_at, clicks: '142', owner }    (hash)\nclicks:ab3xK9          → list of JSON events, LTRIM to last 1000\nrl:1.2.3.4:1708        → create-count per minute bucket\n\nsample event: {\"ts\":\"2026-02-14T10:12:03Z\",\"referrer\":\"instagram.com\",\"ua\":\"Mobile Safari\"}" } }
+      ],
+      "errors": [
+        { "h": "Redirect works locally, fails in compose", "p": "Symptom: browser hits localhost:4000 from inside web container. Fix: use service DNS (http://api:4000) server-side or Vite proxy for dev." },
+        { "h": "Clicks counter up, stats page empty", "p": "Symptom: mismatch. Fix: counter uses HINCRBY on meta hash while stats reads a list you never push to — write both in recordClick or derive counter from list length." },
+        { "h": "429s during load test", "p": "Symptom: test floods rate limit. Fix: raise limits via env for the benchmark run and document that you did — real limits stay on in prod config." },
+        { "h": "Redis data lost on restart", "p": "Symptom: links gone. Fix: enable appendonly yes (AOF) or accept ephemerality and mirror to Postgres — document the choice." }
+      ],
+      "testing": [
+        "Shorten: valid URL →201; bad scheme (javascript:) →400",
+        "Custom alias duplicate →409",
+        "GET /:code →302 to destination; unknown →404 page",
+        "Click counter increments exactly once per visit",
+        "Stats buckets match manual click counts",
+        "21 creates in a minute →429 with Retry-After",
+        "docker compose up --build from clean clone passes smoke test"
+      ],
+      "deploy": [
+        { "h": "Ship it", "p": "Push images to GHCR or deploy compose to any VPS. Put TLS in front (Caddy/nginx or platform proxy), set RATE_LIMIT envs, enable Redis AOF." },
+        { "code": { "lang": "bash", "snippet": "docker compose up -d --build\n# optional: Caddy reverse proxy with auto-HTTPS\n# docker compose -f compose.yml -f compose.prod.yml up -d\n\ngit tag v1.0 && git push --tags" } },
+        { "h": "README must include", "p": "Architecture diagram, API table with curl, load-test numbers with config, known limits (single Redis, stats auth roadmap), and the demo GIF." }
+      ],
+      "resume": [
+        "Built a Dockerised URL shortener (Node/Express + React + Redis): collision-safe base62 codes, cache-aside redirects with async click analytics, token-bucket rate limiting (429 + Retry-After) and per-link stats charts.",
+        "Load-tested with autocannon (50 conn ×15s): documented RPS/p95 and compared Redis vs in-memory variants to justify the cache design.",
+        "Added CI (eslint + tests + image build), multi-stage Dockerfiles and healthchecks; README documents architecture, limits and a one-command demo."
+      ],
+      "interview": [
+        { "q": "How do you generate short codes without collisions?", "a": "Crypto-random base62 with an EXISTS check loop on write; custom aliases enforced unique at write time with a409 on conflict." },
+        { "q": "301 or302 — which and why?", "a": "302 by default so destinations stay editable;301 only for immutable links since browsers cache it aggressively." },
+        { "q": "How do you keep redirects fast while recording clicks?", "a": "Respond with the redirect immediately and write analytics asynchronously; the hot path is a single Redis GET." },
+        { "q": "How does rate limiting work here?", "a": "Per-IP time-bucketed INCR with EXPIRE — different limits for create (expensive) vs redirect (high volume); excess returns429 with Retry-After." },
+        { "q": "What breaks at10× traffic?", "a": "Single Redis becomes the bottleneck and analytics lists grow unbounded — I'd shard by code prefix, cap lists with LTRIM, and move counts to Redis counters flushed periodically." }
+      ]
+    }
+  }
+}

@@ -1,0 +1,268 @@
+{
+  "meta": {
+    "refresh_every_months": "2-3",
+    "dataset_status": "draft career guides; job-posting source archive not attached",
+    "method": "Offline job-posting collection and skill-frequency counting workflow is documented in data/postings/README.md. Only publish frequency classifications after source URLs and extracted skills have been reviewed."
+  },
+  "fintech": {
+    "label": "FinTech",
+    "field": [
+      "commerce",
+      "it"
+    ],
+    "blurb": "Payments, lending, banking and wealth-tech engineering at companies like Razorpay, PhonePe, Paytm, Stripe, CRED.",
+    "must_have": [
+      "Python",
+      "SQL",
+      "REST APIs",
+      "Git",
+      "Data Structures",
+      "Problem Solving"
+    ],
+    "good_to_have": [
+      "Payment gateways",
+      "Docker",
+      "AWS",
+      "Kafka",
+      "Redis",
+      "Spring Boot"
+    ],
+    "tools": [
+      "Postman",
+      "Power BI",
+      "Tableau",
+      "Jira",
+      "Swagger"
+    ],
+    "certifications": [
+      "AWS Cloud Practitioner",
+      "NPCI Payments certification",
+      "Google Data Analytics"
+    ],
+    "projects": [
+      "Payment gateway simulator",
+      "UPI transaction dashboard",
+      "Credit-risk scoring API",
+      "Personal finance tracker"
+    ],
+    "free_resources": [
+      "NPTEL - Fintech: Innovation & Disruption in Financial Services",
+      "Razorpay Docs (docs.razorpay.com)",
+      "freeCodeCamp - APIs and Microservices"
+    ],
+    "interview_questions": [
+      "What happens when you tap Pay on a UPI app? Walk me through the flow.",
+      "How would you design an idempotent payment API?",
+      "Explain ACID properties with a banking transfer example.",
+      "How do you prevent double-spending in a wallet system?"
+    ]
+  },
+  "data_science": {
+    "label": "Data Science",
+    "field": [
+      "science",
+      "it",
+      "commerce"
+    ],
+    "blurb": "Turn raw data into decisions — analytics, experimentation and modelling for product and growth teams.",
+    "must_have": [
+      "Python",
+      "SQL",
+      "Statistics",
+      "Pandas",
+      "Data Visualization",
+      "Excel"
+    ],
+    "good_to_have": [
+      "Power BI",
+      "Tableau",
+      "A/B Testing",
+      "Machine Learning",
+      "dbt",
+      "BigQuery"
+    ],
+    "tools": [
+      "Jupyter Notebook",
+      "Git",
+      "Looker",
+      "SPSS",
+      "Seaborn"
+    ],
+    "certifications": [
+      "Google Data Analytics Certificate",
+      "Microsoft PL-300 (Power BI)",
+      "IBM Data Science"
+    ],
+    "projects": [
+      "Churn prediction notebook",
+      "Sales dashboard (Power BI)",
+      "Web-scraping pipeline",
+      "AB-test calculator"
+    ],
+    "free_resources": [
+      "Kaggle Learn (free micro-courses)",
+      "statquest with Josh Starmer (YouTube)",
+      "Mode SQL Tutorial"
+    ],
+    "interview_questions": [
+      "How would you find why weekly active users dropped 8%?",
+      "Explain the difference between correlation and causation with an example.",
+      "Write a SQL query to find the top 3 products by revenue per category.",
+      "What is overfitting and how do you detect it?"
+    ]
+  },
+  "software_eng": {
+    "label": "Software Engineering",
+    "field": [
+      "it",
+      "science"
+    ],
+    "blurb": "Build and ship production systems — web, mobile and backend roles at product companies and startups.",
+    "must_have": [
+      "Data Structures",
+      "Git",
+      "One language (Java/Python/JS)",
+      "REST APIs",
+      "Testing"
+    ],
+    "good_to_have": [
+      "React",
+      "Docker",
+      "AWS",
+      "System Design",
+      "CI/CD",
+      "Kubernetes"
+    ],
+    "tools": [
+      "VS Code",
+      "Postman",
+      "GitHub Actions",
+      "Jira",
+      "Docker Desktop"
+    ],
+    "certifications": [
+      "Meta Front-End Developer",
+      "AWS Solutions Architect Associate",
+      "Oracle Java Certification"
+    ],
+    "projects": [
+      "Full-stack URL shortener",
+      "Real-time chat app",
+      "CI/CD pipeline for a REST API",
+      "System-design clone (URL shortener / feed)"
+    ],
+    "free_resources": [
+      "The Odin Project (full-stack, free)",
+      "CS50x (Harvard/edX, free)",
+      "System Design Primer (GitHub)"
+    ],
+    "interview_questions": [
+      "Design a URL shortener — API, schema, scale to 100M links.",
+      "Difference between a stack and a queue? Where does each fit?",
+      "How does HTTPS work at a high level?",
+      "How do you make a codebase easy to test?"
+    ]
+  },
+  "game_dev": {
+    "label": "Game Development",
+    "field": [
+      "design",
+      "it"
+    ],
+    "blurb": "Gameplay, engines and real-time graphics — Unity/Unreal roles at studios and indie teams.",
+    "must_have": [
+      "C#",
+      "Unity or Unreal",
+      "3D Math",
+      "Git",
+      "Gameplay Programming"
+    ],
+    "good_to_have": [
+      "C++",
+      "Shader basics",
+      "Blender",
+      "Photon/Multiplayer",
+      "Mobile optimization"
+    ],
+    "tools": [
+      "Unity Editor",
+      "Unreal Engine",
+      "Blender",
+      "Visual Studio",
+      "Perforce"
+    ],
+    "certifications": [
+      "Unity Certified Programmer",
+      "Unreal Engine Essential Training (LinkedIn)"
+    ],
+    "projects": [
+      "Endless runner (Unity)",
+      "2D platformer with level editor",
+      "Multiplayer rock-paper-scissors",
+      "Hyper-casual mobile prototype"
+    ],
+    "free_resources": [
+      "Unity Learn (learn.unity.com)",
+      "Brackeys (YouTube)",
+      "Red Blob Games (interactive math)"
+    ],
+    "interview_questions": [
+      "What is the difference between update and fixed update?",
+      "How do you optimize draw calls on a low-end phone?",
+      "Explain object pooling and when you would use it.",
+      "How does a physics engine resolve collisions?"
+    ]
+  },
+  "ai_ml": {
+    "label": "AI / ML Engineering",
+    "field": [
+      "science",
+      "it"
+    ],
+    "blurb": "Ship models to production — LLM apps, CV and recommendation systems with real MLOps discipline.",
+    "must_have": [
+      "Python",
+      "PyTorch or TensorFlow",
+      "SQL",
+      "Statistics",
+      "Git"
+    ],
+    "good_to_have": [
+      "LLM APIs / RAG",
+      "Docker",
+      "MLflow",
+      "AWS/GCP",
+      "Vector databases",
+      "LangChain"
+    ],
+    "tools": [
+      "Jupyter",
+      "Hugging Face",
+      "Weights & Biases",
+      "CUDA",
+      "FastAPI"
+    ],
+    "certifications": [
+      "DeepLearning.AI Specialization",
+      "TensorFlow Developer Certificate",
+      "AWS ML Specialty"
+    ],
+    "projects": [
+      "RAG chatbot over your notes",
+      "Image classifier with deployment",
+      "Fine-tune an open LLM",
+      "Recommendation engine"
+    ],
+    "free_resources": [
+      "fast.ai (practical deep learning)",
+      "Hugging Face NLP course (free)",
+      "Andrew Ng ML Specialization (audit free)"
+    ],
+    "interview_questions": [
+      "Explain bias-variance tradeoff to a non-technical PM.",
+      "How would you detect and handle data drift in production?",
+      "Walk me through how RAG works and its failure modes.",
+      "How do you evaluate a classification model on imbalanced data?"
+    ]
+  }
+}

@@ -1,0 +1,429 @@
+{
+  "p09": {
+    "status": "Unverified",
+    "title": "Personal Finance Tracker",
+    "difficulty": "Easy",
+    "role": "Software Engineering",
+    "tech": ["Python", "SQLite", "Streamlit"],
+    "estimatedTime": "1–2 weeks part-time",
+    "prerequisites": ["Python basics: lists, dicts, functions", "SQL: INSERT, SELECT, WHERE, GROUP BY", "pip install basics"],
+    "summary": "Log expenses in a browser, store them in SQLite, and watch monthly summaries, category donuts and budgets update live — the perfect first project that ends with a working app other people can actually use.",
+    "info": {
+      "whatItIs": "A small web app where you add '₹450 — groceries — today' and it builds your monthly picture: spent vs budget, category breakdown, daily trend. Real-life example: the money-splitting and budgeting screens in apps like Walnut or Money Manager — yours, running locally on your laptop.",
+      "problem": "People lose track of small spends; spreadsheets get abandoned because entry is tedious. Who faces it: students tracking pocket money, freelancers with irregular income, families budgeting monthly. Why it matters: it's a complete CRUD + aggregation + visualisation loop — the shape of90% of business apps — in a codebase small enough to fully understand.",
+      "flow": [
+        ["User", "Types amount, category, note; picks a date; submits the form; browses charts."],
+        ["Frontend", "Streamlit UI: entry form, monthly table, donut chart, budget sliders, CSV download."],
+        ["API", "Python functions in app.py: add_transaction(), monthly_summary(), category_breakdown(), budget_status() called by Streamlit on each rerun."],
+        ["Database", "SQLite file finance.db: transactions table (id, date, category, amount, note) with indexes on date/category."]
+      ],
+      "features": {
+        "must": ["Add / edit / delete transactions with validation (amount>0, valid category)", "Monthly summary: total spent, count, average/day", "Category breakdown chart", "Date-range filter + category filter", "Budget per category with over-budget highlighting", "SQLite persistence (data survives restart)", "Export to CSV"],
+        "good": ["Recurring transaction templates (rent, SIP)", "Income vs expense line chart", "Savings goal ring", "Search by note text", "Dark theme matching your brand"]
+      },
+      "concepts": [
+        { "t": "CRUD", "d": "Create, Read, Update, Delete — the four operations behind every data app. Example: adding a transaction (C), viewing the table (R), fixing an amount (U), removing a mistake (D)." },
+        { "t": "Aggregation", "d": "Summarising rows into one number per group. Example: SELECT category, SUM(amount) FROM transactions WHERE date LIKE '2026-02%' GROUP BY category." },
+        { "t": "Input validation at the boundary", "d": "Reject bad data before it touches storage. Example: negative amounts and future dates return a friendly Streamlit error, never a SQL crash." },
+        { "t": "Streamlit rerun model", "d": "Every interaction re-runs the script top to bottom; state lives in session_state. Example: st.session_state for keeping the selected month while adding rows." },
+        { "t": "Money as integer paise", "d": "Floats round wrongly on money. Example: store 45000 paise instead of 450.00 rupees, divide only at display." }
+      ],
+      "stack": [
+        { "t": "Streamlit", "d": "Pure Python → a polished UI in hours, no JS build step — fastest path to a demoable app." },
+        { "t": "SQLite", "d": "Zero-config embedded SQL file; teaches real schema/index/aggregation skills that transfer to Postgres." },
+        { "t": "Pandas", "d": "Bridges SQL results to Streamlit charts (groupby, plot) — the standard data-app glue." }
+      ],
+      "data": [
+        { "table": "transactions", "fields": "id PK, txn_date DATE, category TEXT, amount_paise INT, note TEXT, created_at", "sample": "id=812, txn_date=2026-02-14, category=groceries, amount_paise=45000, note='weekly veg' (sample data)" },
+        { "table": "budgets", "fields": "category PK, monthly_limit_paise", "sample": "groceries → 150000 (₹1,500/month) (sample data)" },
+        { "table": "categories", "fields": "name PK, kind (need/want/saving), color", "sample": "transport, want, #5B66F6 (sample data)" }
+      ],
+      "output": "A running Streamlit app (streamlit run app.py) with finance.db you can demo: add a spend, see the donut update, blow a budget and see the warning, download CSV. Plus tests for the summary math and a README with screenshots.",
+      "challenges": [
+        { "p": "Charts show ₹0.000001-style floats or totals off by a paisa.", "a": "Store integer paise, format at the display layer, and compare totals in tests as integers." },
+        { "p": "Streamlit reruns wipe form state or duplicate submissions.", "a": "Use st.form for entry (one submit per run) and session_state for filters." },
+        { "p": "Deleting a category breaks old transactions.", "a": "Never hard-delete master rows; soft-disable categories still referenced by transactions." }
+      ],
+      "career": {
+        "role": "Junior Software Engineer / Data App Developer",
+        "skills": ["SQL aggregation", "Python web UI", "Validation & state management"],
+        "pitch": "I shipped a personal finance app end-to-end: SQLite schema with paise-safe money storage, validated CRUD, SQL aggregations feeding live Streamlit charts, budget alerts and CSV export — with unit tests for the summary logic."
+      }
+    },
+    "roadmap": [
+      { "title": "Schema + seed data", "goal": "A created database with sensible types and a few rows.", "what": "Create transactions, budgets, categories tables with constraints (amount_paise > 0, FK to categories). Write db.py with get_conn() and init_db(). Seed 30 days of sample transactions across6 categories (clearly labelled sample data).", "code": { "lang": "sql", "snippet": "CREATE TABLE transactions (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  txn_date DATE NOT NULL,\n  category TEXT NOT NULL REFERENCES categories(name),\n  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),\n  note TEXT DEFAULT '',\n  created_at TEXT DEFAULT (datetime('now')));\nCREATE INDEX idx_txn_date ON transactions(txn_date);" }, "doneWhen": "init_db() twice is safe (IF NOT EXISTS); seed script produces ≥80 rows; sqlite3 CLI SELECT works.", "mistake": "Storing rupees as REAL — switch to integer paise now, before data exists.", "stuck": { "errors": ["FOREIGN KEY failed → categories seeded after transactions; reorder.", "datetime defaults not applied → column type TEXT with DEFAULT (datetime('now')) is fine in SQLite."], "hints": ["One db.py owns all connections (context manager).", "Seed with --seed for reproducibility."], "topics": ["Schema design", "Constraints"] } },
+      { "title": "Add + validate + list", "goal": "The core loop: enter a spend, see it in a table.", "what": "Streamlit form: date picker, category select (from DB), amount number input, note text. validate() rejects ≤0, future dates, empty category. add_transaction() INSERTs. Table below shows latest20 with filters (month, category).", "code": { "lang": "python", "snippet": "with st.form('add_txn'):\n    d = st.date_input('Date', datetime.date.today())\n    cat = st.selectbox('Category', categories)\n    amt = st.number_input('Amount (₹)', min_value=0.01, step=0.5)\n    note = st.text_input('Note')\n    if st.form_submit_transaction and st.form_submit_button('Add'):\n        if d > datetime.date.today(): st.error('Date cannot be in the future')\n        else:\n            add_transaction(d, cat, int(round(amt*100)), note)\n            st.success('Added')" }, "doneWhen": "Adding shows in the table after rerun; invalid inputs show errors and don't write to DB.", "mistake": "Reading widget values outside a form + button both firing — use st.form so one submit = one insert.", "stuck": { "errors": ["Duplicate inserts on rerun → form pattern or st.session_state guard.", "Amount precision issues → convert to paise int immediately."], "hints": ["Show a toast/success message so users know it saved.", "Empty-state message when table has no rows."], "topics": ["Forms", "Validation"] } },
+      { "title": "Monthly summary + category donut", "goal": "Two charts + three KPI cards that update with filters.", "what": "SQL: total for month, count, avg/day; GROUP BY category for the donut. KPI cards row (st.metric) for Spent, Transactions, Daily avg. Donut via st.plotly_chart or st.bar_chart. Wire both to month/category slicers.", "code": { "lang": "python", "snippet": "month = st.selectbox('Month', months)   # '2026-02'\ntotal, cnt = query(\n  \"SELECT COALESCE(SUM(amount_paise),0), COUNT(*) FROM transactions \"\n  \"WHERE substr(txn_date,1,7)=?\", (month,)).fetchone()\nc1,c2,c3 = st.columns(3)\nc1.metric('Spent', f'₹{total/100:,.0f}')\nc2.metric('Transactions', cnt)\nc3.metric('Daily avg', f'₹{(total/100)/days_in_month:,.0f}')" }, "doneWhen": "Changing month updates cards + donut; totals match a hand-check on seed data.", "mistake": "Filtering in Python after loading everything — filter in SQL so the app scales past your seed set.", "stuck": { "errors": ["Total shows raw paise → divide by100 at display only.", "Donut empty → category filter applied twice (slicer + query)."], "hints": ["Cache heavy queries with @st.cache_data(ttl=60).", "Label amounts consistently with ₹ and thousands separators."], "topics": ["SQL aggregation", "Metric cards"] } },
+      { "title": "Edit, delete and error handling", "goal": "Full CRUD with safe deletes.", "what": "Row action buttons in the table: Edit opens a form pre-filled (UPDATE), Delete asks st.confirm-style confirmation then DELETE by id. Wrap DB calls in try/except that surfaces friendly messages; never let a stack trace reach the UI.", "code": { "lang": "python", "snippet": "if st.button(f'Delete #{tid}', key=f'd{tid}'):\n    st.session_state['pending_delete'] = tid\nif st.session_state.get('pending_delete') == tid:\n    if st.button('Confirm delete'):\n        delete_transaction(tid)          # DELETE WHERE id=?\n        st.session_state.pop('pending_delete')\n        st.rerun()" }, "doneWhen": "Edit reflects immediately; delete requires confirmation; SQL errors appear as friendly messages.", "mistake": "Deleting on first click — one mis-tap loses data; always confirm.", "stuck": { "errors": ["Button key collision → unique key per row (include id).", "Edit form doesn't prefill → set default_value from the row on first render."], "hints": ["Log deletions to an audit table if you want undo.", "Keep update/delete in db.py, not in UI code."], "topics": ["CRUD patterns", "Error UX"] } },
+      { "title": "Budgets with over-budget alerts", "goal": "Per-category budget vs actual with visual warnings.", "what": "budgets table + UI to set monthly limits. For each category show progress bar (spent/limit); red when ≥100%, amber ≥80%. Summary line: total budget, total spent, remaining.", "code": { "lang": "python", "snippet": "for cat, limit in budgets.items():\n    spent = month_spend[cat]\n    pct = spent / limit if limit else 0\n    st.progress(min(pct, 1.0), text=f'{cat}: ₹{spent/100:.0f} / ₹{limit/100:.0f}')\n    if pct >= 1: st.error(f'{cat} over budget by ₹{(spent-limit)/100:.0f}')" }, "doneWhen": "Exceeding a category budget shows red + the overspend amount; budgets persist.", "mistake": "Comparing floats for budget status — integer paise comparison avoids rounding lies.", "stuck": { "errors": ["Budget zero → divide-by-zero guard (limit or0).", "Stale numbers after edit → st.rerun() or cache invalidation on write."], "hints": ["Let users edit budgets in a sidebar expander.", "Show 'remaining' as positive, overspend as negative in red."], "topics": ["Progress indicators", "Threshold alerts"] } },
+      { "title": "Trend chart + CSV export", "goal": "Daily spend line + downloadable filtered data.", "what": "SQL for daily totals in range → line chart (st.line_chart). Download button: filtered rows to CSV via st.download_button (encode utf-8-sig so Excel opens ₹ correctly).", "code": { "lang": "python", "snippet": "rows = query(\"SELECT txn_date, category, amount_paise, note FROM transactions \"\n             \"WHERE substr(txn_date,1,7)=? ORDER BY txn_date\", (month,)).fetchall()\nbuf = pd.DataFrame(rows, columns=['date','category','amount','note'])\nbuf['amount'] = buf['amount']/100\nst.line_chart(buf.groupby('date')['amount'].sum())\nst.download_button('Download CSV', buf.to_csv(index=False).encode('utf-8-sig'),\n                   'transactions_2026-02.csv', 'text/csv')" }, "doneWhen": "Chart matches KPI total; downloaded CSV opens cleanly in Excel with ₹ values.", "mistake": "CSV without BOM — Excel shows garbled characters; use utf-8-sig.", "stuck": { "errors": ["Chart empty → dates as strings sort wrong; cast to datetime for the axis.", "Download repeats filtered rows twice → build DataFrame once, reuse."], "hints": ["Add a 'download summary' CSV too (category totals).", "Screenshot the chart for your README."], "topics": ["Time series plotting", "CSV encoding"] } },
+      { "title": "Tests for the money logic", "goal": "pytest suite covering summaries and validation.", "what": "Unit tests on functions (not Streamlit UI): monthly total on a fixture db, category breakdown sums equal total, validation rejects negative/future, budget pct boundaries (exactly at limit), CSV export column set.", "code": { "lang": "python", "snippet": "def test_monthly_total(tmp_path):\n    db = tmp_path/'t.db'; init_db(db)\n    add(db, '2026-02-01', 'food', 10000); add(db, '2026-02-02', 'food', 5000)\n    assert monthly_total(db, '2026-02') == 15000\n\ndef test_reject_negative():\n    with pytest.raises(ValueError): add_transaction(d, 'food', -100, '')" }, "doneWhen": "pytest green; mutation check — break SUM logic and see a test fail.", "mistake": "Testing only the happy path — add invalid input, empty month, and exact-budget tests.", "stuck": { "errors": ["Tests hit the real db → use tmp_path fixture DB.", "Streamlit import errors in tests → keep logic in finance.py, UI imports it."], "hints": ["Layer: db.py + finance.py (pure) + app.py (UI) makes testing trivial.", "Aim ≥80% coverage on finance.py."], "topics": ["Test fixtures", "Separating logic from UI"] } },
+      { "title": "Polish, README and share", "goal": "A presentable app someone else can run in 3 commands.", "what": "Dark theme (st.theme via .streamlit/config.toml), empty states, favicon, consistent ₹ formatting. README: screenshots (add form, donut, budgets), run instructions, schema diagram, sample-data disclaimer, test instructions. Record a30s demo GIF.", "code": { "lang": "bash", "snippet": "# .streamlit/config.toml\n[theme]\nbase = \"dark\"\nprimaryColor = \"#5B66F6\"\n\nstreamlit run app.py\npytest -q\ngit add -A && git commit -m \"Finance tracker v1\"" }, "doneWhen": "Fresh clone → install → run works from README alone; screenshots match the app.", "mistake": "Shipping with seed-only data and no reset — add a 'Reset to sample data' button for demos.", "stuck": { "errors": ["Theme not applying → config.toml must be in .streamlit/ relative to run dir.", "Port busy → streamlit run --server.port 8502."], "hints": ["Tag v1.0 after README.", "List future work: multi-user auth, bank CSV import, investments tab."], "topics": ["UI polish", "Project presentation"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Python 3.10+, pip, any code editor. SQLite ships with Python." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd finance-tracker\npython -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt      # streamlit pandas plotly pytest\npython -m scripts.seed               # creates finance.db + sample rows (sample data)\nstreamlit run app.py                 # http://localhost:8501" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "finance-tracker/\n├── app.py               # Streamlit UI only\n├── finance.py           # pure logic: summaries, budgets, validation\n├── db.py                # connection, schema init, CRUD SQL\n├── scripts/seed.py      # sample data generator (--seed 42)\n├── tests/test_finance.py\n├── data/finance.db      # gitignore\n├── .streamlit/config.toml  # dark theme\n├── requirements.txt\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Tables", "p": "Money stored as integer paise; categories are master rows. Sample rows below are sample data." },
+        { "code": { "lang": "sql", "snippet": "categories(name PK, kind, color)\nbudgets(category PK REFERENCES categories, monthly_limit_paise INT CHECK (>0))\ntransactions(id PK, txn_date DATE, category FK, amount_paise INT CHECK (>0),\n             note TEXT, created_at TEXT)\n\n-- sample: 2026-02-14 | groceries | 45000 paise | 'weekly veg'" } }
+      ],
+      "errors": [
+        { "h": "Totals off by tiny amounts", "p": "Symptom: ₹100.0000001. Fix: you stored floats — migrate to integer paise and format only at display." },
+        { "h": "Duplicate rows on every submit", "p": "Symptom: triple entries. Fix: widget reads outside form fire on each rerun; wrap input in st.form." },
+        { "h": "Streamlit loses filters after adding", "p": "Symptom: month resets to default. Fix: persist slicers in st.session_state with a key." },
+        { "h": "db is locked (database is locked)", "p": "Symptom: SQLite lock errors. Fix: short transactions, one connection helper, avoid long-lived write connections across reruns." }
+      ],
+      "testing": [
+        "monthly_total on fixture db equals hand sum",
+        "category breakdown parts sum to the total",
+        "validation rejects negative amount and future date",
+        "budget pct = exactly100% → over-budget state triggers",
+        "delete removes exactly one row by id",
+        "CSV export contains expected columns and ₹ values"
+      ],
+      "deploy": [
+        { "h": "Run anywhere", "p": "Streamlit Cloud (free) connects to your GitHub repo — set secrets for DB path; or share the repo with a 3-command quickstart." },
+        { "code": { "lang": "bash", "snippet": "# streamlit.io → Deploy app → pick repo → app.py\n# local demo package:\nzip -r finance-tracker-demo.zip . -x '.venv/*' 'data/*.db'\n\ngit tag v1.0 && git push --tags" } },
+        { "h": "README must have", "p": "Screenshots (form, charts, budgets), run steps, schema diagram, sample-data note, test command, and known limitations (single user, local file)." }
+      ],
+      "resume": [
+        "Built a full CRUD personal finance app (Streamlit + SQLite) with paise-safe money storage, validated entry forms, SQL aggregations feeding KPI cards/donut/line charts, and per-category budget alerts with over-budget highlighting.",
+        "Separated pure logic from UI so pytest covers summaries, validation and budget boundaries against temp databases.",
+        "Shipped CSV export (Excel-safe), dark theme, seed script and a README enabling a fresh-clone demo in three commands."
+      ],
+      "interview": [
+        { "q": "Why store amounts as integers?", "a": "Floats can't represent paise exactly; integer paise plus display formatting keeps every total and budget comparison exact." },
+        { "q": "How does Streamlit update the page?", "a": "Every interaction reruns the script; I keep filter state in session_state and use forms so inserts happen once per submit." },
+        { "q": "How would you make it multi-user?", "a": "Add a users table with auth (e.g., OAuth), scope transactions by user_id, and move the DB to Postgres on a hosted platform." },
+        { "q": "Where's the business logic?", "a": "In finance.py — pure functions for totals, budgets and validation — so the UI stays thin and tests run without a browser." },
+        { "q": "How do you prevent bad data?", "a": "Boundary validation (amount>0, no future dates, category must exist) plus DB CHECK/FOREIGN KEY constraints as the second line of defence." }
+      ]
+    }
+  },
+  "p10": {
+    "status": "Unverified",
+    "title": "Realtime Chat App",
+    "difficulty": "Hard",
+    "role": "Software Engineering",
+    "tech": ["Socket.IO", "Node.js", "React", "MongoDB"],
+    "estimatedTime": "3–4 weeks part-time",
+    "prerequisites": ["React hooks (useState, useEffect, useRef)", "Node/Express routes", "MongoDB basics (insert/find)", "async/await"],
+    "summary": "A real-time messaging app: Socket.IO rooms for live message delivery and online presence, JWT auth, message history in MongoDB, read receipts — deployed with docker-compose and load-tested to show how it behaves under many concurrent users.",
+    "info": {
+      "whatItIs": "Multi-user chat where messages appear instantly without refreshing: you type, they see it in <100ms; you go offline, the status updates; you come back, history loads. Real-life example: WhatsApp/Telegram's core loop — yours with rooms, presence and read receipts.",
+      "problem": "Request/response HTTP can't push events to clients; building live features (chat, notifications, live dashboards) needs a different pattern. Who faces it: teams building collaboration tools, support desks, community products. Why it matters: WebSockets + fan-out + presence is a foundational realtime skill, and Socket.IO is the most widely used library for it in JS.",
+      "flow": [
+        ["User", "Two browsers: send a message in room 'general' and watch it arrive on the other screen instantly."],
+        ["Frontend", "React: auth screen, room sidebar, message list (optimistic render), composer, typing indicator, presence dots."],
+        ["API", "Node: REST for login/history + Socket.IO server handling join_room, send_message, typing, disconnect; JWT verified on connection."],
+        ["Database", "MongoDB: users, rooms, messages (indexed by room+ts); Redis adapter when scaling Socket.IO to multiple nodes."]
+      ],
+      "features": {
+        "must": ["Email+password auth with JWT (register/login)", "Join/create rooms; message history on scroll", "Realtime delivery to everyone in the room", "Online presence + typing indicators", "Optimistic send with delivery/seen status", "Rate limit messages per user", "Docker compose + README architecture"],
+        "good": ["Read receipts (double tick)", "Unread counts per room", "Edit/delete own messages", "Image messages via object storage", "Redis adapter for horizontal scaling", "Message search"]
+      },
+      "concepts": [
+        { "t": "WebSocket vs HTTP polling", "d": "HTTP: client asks, server answers. WebSocket: an open duplex pipe both can write to. Example: chat messages flow server→client the moment they arrive, no request per message." },
+        { "t": "Socket.IO rooms", "d": "Server-side groups you emit to by name. Example: io.to('room:general').emit('new_message', msg) reaches every joined socket — no manual client lists." },
+        { "t": "Presence via heartbeats", "d": "Server marks you online on connect, offline on disconnect with reconnection handling. Example: 'last seen' updates when a laptop lid closes." },
+        { "t": "Optimistic UI", "d": "Render your message immediately with 'sending' status, then reconcile with the server ack. Example: bubble appears instantly; grey → double tick on ack." },
+        { "t": "Fan-out cost", "d": "One message → N deliveries; naive history writes + emits can overload the DB. Example: persist first, then emit, and page history queries by room+timestamp index." }
+      ],
+      "stack": [
+        { "t": "Socket.IO", "d": "Industry-standard realtime layer with rooms, reconnect, fallback and an ecosystem (Redis adapter) — concepts transfer to any WS framework." },
+        { "t": "Node.js + Express", "d": "Same language client/server for shared types; event-loop I/O handles thousands of idle sockets cheaply." },
+        { "t": "React", "d": "Message lists, presence and typing UI stress real component state — great interview discussion material." },
+        { "t": "MongoDB", "d": "Schemaless message documents fit chat (edits, attachments, receipts) with compound indexes for fast history." }
+      ],
+      "data": [
+        { "table": "users", "fields": "_id, email UNIQUE, password_hash, display_name, avatar_color, last_seen", "sample": "a@b.com, bcrypt hash, 'Asha', '#5B66F6', last_seen=2026-02-14T10:12Z (sample data)" },
+        { "table": "rooms", "fields": "_id, name UNIQUE, is_direct, members[]", "sample": "{name:'general', members:[u1,u2]} (sample data)" },
+        { "table": "messages", "fields": "_id, room_id, sender_id, body, status(sent/seen), created_at, edited_at?", "sample": "{room:general, sender:u1, body:'ship it 🚀', status:'seen', created_at:…} (sample data)" }
+      ],
+      "output": "Two browsers, one room: instant delivery, typing dots, presence list, history scroll-back, seen ticks; docker compose up runs everything; README includes architecture diagram, socket event table, load-test notes and screenshots.",
+      "challenges": [
+        { "p": "Duplicate messages on Socket.IO reconnect.", "a": "Client generates a message_id (uuid); server upserts on that id so retries are idempotent." },
+        { "p": "History and presence queries get slow.", "a": "Compound index {room_id:1, created_at:-1} for history; keep presence in memory/Redis, not a DB write per heartbeat." },
+        { "p": "Scale-out breaks broadcasts (two server nodes).", "a": "Add @socket.io/redis-adapter so emits propagate across nodes — document as the scaling path even if you demo single-node." }
+      ],
+      "career": {
+        "role": "Full-Stack / Realtime Engineer",
+        "skills": ["WebSocket programming", "Presence & fan-out design", "Auth over stateful connections"],
+        "pitch": "I built a realtime chat system — JWT-authenticated Socket.IO with rooms, presence, typing indicators and optimistic delivery, MongoDB history with indexed pagination and idempotent message ids — plus a Redis-adapter scaling path and load-test notes."
+      }
+    },
+    "roadmap": [
+      { "title": "Scaffold + auth (REST)", "goal": "Register/login issuing JWTs; React auth screen.", "what": "Express app with /api/register, /api/login (bcrypt), JWT in httpOnly cookie or localStorage (document choice). React: login/register form, axios client with interceptor, protected /chat route.", "code": { "lang": "javascript", "snippet": "import bcrypt from 'bcryptjs'\nimport jwt from 'jsonwebtoken'\napp.post('/api/register', async (req, res) => {\n  const { email, password, name } = req.body\n  if (!email.includes('@') || password.length < 8) return res.status(400).json({ error: 'Invalid input' })\n  await users.insertOne({ email, password_hash: await bcrypt.hash(password, 10), name })\n  const token = jwt.sign({ sub: user._id }, process.env.JWT_SECRET, { expiresIn: '7d' })\n  res.json({ token })\n})" }, "doneWhen": "Register → login → JWT-protected /api/me returns the user; wrong password →401.", "mistake": "Storing plaintext passwords — bcrypt/argon2 always, with salt rounds ≥10.", "stuck": { "errors": ["401 on every call → token not sent in Authorization header or cookie path wrong.", "JWT 'invalid' after restart → secret changed; use env var and document rotation."], "hints": ["Validate inputs at the route boundary.", "Never return the hash in API responses."], "topics": ["Password hashing", "JWT lifecycle"] } },
+      { "title": "Socket.IO server with auth + rooms", "goal": "Authenticated connections that can join rooms.", "what": "io.use() middleware verifies JWT from handshake.auth. Events: join_room(roomId), leave_room. Track socket.data = {userId, name}. Emit welcome with room list. Reject unauthenticated connects.", "code": { "lang": "javascript", "snippet": "io.use((socket, next) => {\n  try {\n    const { userId, name } = jwt.verify(socket.handshake.auth.token, SECRET)\n    socket.data = { userId, name }; next()\n  } catch { next(new Error('unauthorized')) }\n})\n\nsocket.on('join_room', (roomId) => socket.join(`room:${roomId}`))" }, "doneWhen": "Browser console shows connected with user identity; join makes socket.rooms contain room:general.", "mistake": "Trusting client-sent userId in events — always take identity from socket.data set at auth time.", "stuck": { "errors": ["Handshake auth undefined → pass token in io('url', { auth: { token } }).", "Rooms empty after refresh → rejoin all memberships on reconnect in a useEffect."], "hints": ["Log connection/disconnect with userId for debugging.", "One room naming scheme: room:{id}."], "topics": ["WS authentication", "Socket.IO middleware"] } },
+      { "title": "Send + receive messages (persist first)", "goal": "Durable messages with exactly-once semantics.", "what": "On send_message: validate body ≤2000 chars, generate server-side id, INSERT into messages, then io.to(room).emit('new_message', msg). Client: optimistic bubble → replace with acked message. History: REST GET /api/rooms/:id/messages?before=cursor (50/page).", "code": { "lang": "javascript", "snippet": "socket.on('send_message', async ({ roomId, body, clientId }, ack) => {\n  if (!body?.trim() || body.length > 2000) return ack({ error: 'bad body' })\n  const msg = { _id: new ObjectId(), room_id: roomId, sender_id: socket.data.userId,\n                body, status: 'sent', created_at: new Date() }\n  await messages.insertOne(msg)\n  io.to(`room:${roomId}`).emit('new_message', msg)\n  ack({ ok: true, msg, clientId })\n})" }, "doneWhen": "Message appears on both screens, survives refresh, and cursor pagination returns older pages.", "mistake": "Emitting before insert — if the write fails you've broadcast a ghost message; persist first, then emit.", "stuck": { "errors": ["Duplicate after reconnect → client retries without id; use clientId upsert.", "History slow → add index {room_id:1, created_at:-1}."], "hints": ["Ack callbacks carry errors back to the sender only.", "Cap message length server-side regardless of UI limits."], "topics": ["Idempotency", "Write-then-broadcast"] } },
+      { "title": "Presence + typing indicators", "goal": "Online dots and 'Asha is typing…'. ", "what": "Server keeps Map<userId, Set<socketId>>; on connect add, on disconnect (last socket) mark offline and broadcast presence_update to shared rooms. Typing: client emits typing/stop_typing throttled (500ms); server relays to room except sender.", "code": { "lang": "javascript", "snippet": "const online = new Map()\nfunction setOnline(uid, sid) {\n  const first = !online.has(uid)\n  if (first) online.set(uid, new Set())\n  online.get(uid).add(sid)\n  return first\n}\n// disconnect: if set empty → delete + io.to(room).emit('presence', {uid, online:false})\nsocket.on('typing', (roomId) => socket.to(`room:${roomId}`).emit('typing', socket.data.name))" }, "doneWhen": "Opening a second browser flips the other's status to online; typing shows only while keys pressed (with debounce).", "mistake": "DB write per heartbeat for presence — keep it in memory/Redis; persist last_seen only on disconnect.", "stuck": { "errors": ["Stuck 'online' after tab kill → rely on disconnect event; add pingInterval heartbeat.", "Typing spams events → throttle client-side and ignore duplicates server-side."], "hints": ["Map room membership to presence broadcasts.", "Clean up on 'disconnecting' before rooms are left."], "topics": ["Presence design", "Event throttling"] } },
+      { "title": "Read receipts + status", "goal": "sent → delivered → seen ticks.", "what": "When a room's messages are visible, client emits mark_seen(roomId, upto_id). Server updates status='seen' for that user's messages in room up to id, then emits seen_up_to to the room. Client renders tick states.", "code": { "lang": "javascript", "snippet": "socket.on('mark_seen', async (roomId, uptoId) => {\n  await messages.updateMany(\n    { room_id: roomId, status: { $ne: 'seen' }, _id: { $lte: ObjectId(uptoId) } },\n    { $set: { status: 'seen' } })\n  io.to(`room:${roomId}`).emit('seen_up_to', { roomId, uptoId, by: socket.data.userId })\n})" }, "doneWhen": "Ticks advance when the recipient has the room open; seen_up_to updates senders' UI.", "mistake": "Updating every message on every view — batch on unread threshold or debounce1s.", "stuck": { "errors": ["Ticks never fire → seen emitted only when document.title visible; also emit on room open.", "ObjectIds mixed with strings → keep consistent typing in client state."], "hints": ["Status per-message for sender, per-room cursor for receiver is cheaper.", "Visual: single tick sending, double grey delivered, double blue seen."], "topics": ["Delivery semantics", "Batch updates"] } },
+      { "title": "Room management + unread counts", "goal": "Create/join rooms with unread badges.", "what": "REST: POST /api/rooms (create), POST /api/rooms/:id/join. Track last_read per user×room; unread = count(messages newer than last_read). Sidebar shows rooms with badges; clicking clears badge (mark_seen) and loads history.", "code": { "lang": "javascript", "snippet": "const unread = await messages.countDocuments({\n  room_id: { $in: myRoomIds },\n  created_at: { $gt: lastRead.get(room_id) || new Date(0) },\n  sender_id: { $ne: userId } })\n// store last_read in user_rooms collection {user_id, room_id, last_read}" }, "doneWhen": "New message in an inactive room bumps the badge; opening it zeroes the badge.", "mistake": "Counting own messages as unread — exclude sender_id = me.", "stuck": { "errors": ["Badge stuck → last_read not updated on open (call mark_seen).", "Slow unread query → index {room_id:1, created_at:1} and denormalise counts if needed."], "hints": ["Realtime bump: socket 'new_message' increments badge if room not active.", "Show 'N unread messages' separator when entering."], "topics": ["Unread bookkeeping", "Index design"] } },
+      { "title": "Hardening: rate limits, validation, XSS", "goal": "Abuse-resistant chat.", "what": "Per-socket token bucket (e.g.,30 msgs/min) with429-style socket error; sanitize/render message text as text (never dangerouslySetInnerHTML), block javascript: links or linkify with https-only; CORS locked to web origin;Helmet + cookies with sameSite.", "code": { "lang": "javascript", "snippet": "function allowMsg(socket) {\n  const now = Date.now(); const w = socket.data.win\n  if (now - w.start > 60_000) { socket.data.win = { start: now, n: 0 } }\n  if (++socket.data.win.n > 30) return false\n  return true\n}\n// in send_message: if (!allowMsg(socket)) return ack({ error: 'slow down' })" }, "doneWhen": "Flooding31 messages triggers the limit; malicious HTML renders as literal text.", "mistake": "Rendering message HTML directly — one stored XSS steals JWTs; React text nodes by default are safe, keep it that way.", "stuck": { "errors": ["Rate limit trips during load test → configurable via env, document values.", "Links not clickable → safe linkify with URL parse + protocol whitelist."], "hints": ["Log abuse attempts with userId.", "Add message report/audit log for trust & safety story."], "topics": ["Input sanitisation", "Per-user rate limiting"] } },
+      { "title": "Scale path + load test + docs", "goal": "Proof it survives beyond one laptop.", "what": "Add redis-adapter for multi-node broadcasts (compose service). Load test: simulate500 clients joining20 rooms, measure message latency (client-side RTT) and server event-loop lag. README: architecture diagram, event catalogue table, scaling notes, screenshots, run instructions.", "code": { "lang": "javascript", "snippet": "// server scaling\nimport { createAdapter } from '@socket.io/redis-adapter'\nconst pub = createClient({ url: process.env.REDIS_URL }); await pub.connect()\nio.adapter(createAdapter(pub, pub.duplicate()))\n\n// load test sketch:500 sockets ×5 msgs each → record p95 ack latency" }, "doneWhen": "Two API nodes deliver cross-node messages (test with compose scale api=2); README documents measured p95 latency and the scaling design.", "mistake": "Claiming scale without numbers — measure and publish latency percentiles from your test harness.", "stuck": { "errors": ["Cross-node messages missing → adapter not configured on both nodes.", "Load test client melting → generate load from a Node script, not browser tabs."], "hints": ["Diagram: browser ↔ web ↔ api(+redis adapter) ↔ mongo.", "List event catalogue: connect, join_room, send_message, typing, mark_seen, presence."], "topics": ["Horizontal scaling", "Latency measurement"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Node 18+, Docker, MongoDB (or use compose service), two browser windows for testing." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd realtime-chat\ncd server && npm install && cd ..\ncd client && npm install && cd ..\ndocker compose up -d mongo redis\ncp server/.env.example server/.env      # JWT_SECRET=... MONGO_URL=...\nnpm run dev --prefix server             # :4000\nnpm run dev --prefix client             # :5173" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "realtime-chat/\n├── server/\n│   ├── src/index.js        # express + socket.io bootstrap\n│   ├── src/auth.js         # jwt middleware (REST + socket)\n│   ├── src/chat.js         # socket handlers\n│   ├── src/routes.js       # register, rooms, history\n│   └── test/\n├── client/\n│   ├── src/App.jsx         # auth gate\n│   ├── src/Chat.jsx        # rooms + messages\n│   ├── src/useSocket.js    # connection + event bindings\n│   └── src/components/…\n├── load/sim.js             # load-test harness\n├── compose.yaml            # mongo, redis, server, client\n└── README.md               # architecture + event catalogue" } }
+      ],
+      "database": [
+        { "h": "Collections", "p": "Messages carry the hot path — index them. Sample docs are sample data." },
+        { "code": { "lang": "javascript", "snippet": "// users: { _id, email: 'a@b.com', password_hash: '$2b$10…', name: 'Asha', last_seen: ISODate() }\n// rooms: { _id, name: 'general', members: [ObjectId…] }\n// messages: { _id, room_id, sender_id, body: 'ship it 🚀', status: 'seen', created_at }\n// user_rooms: { user_id, room_id, last_read: ISODate() }\ndb.messages.createIndex({ room_id: 1, created_at: -1 })\ndb.messages.createIndex({ sender_id: 1, created_at: -1 })\ndb.users.createIndex({ email: 1 }, { unique: true })" } }
+      ],
+      "errors": [
+        { "h": "Messages arrive twice", "p": "Symptom: duplicates after reconnect. Fix: server-side idempotency — client sends clientId, server upserts; also ensure you don't bind the same handler twice on reconnect." },
+        { "h": "Works locally, silent across two API nodes", "p": "Symptom: messages don't cross instances. Fix: add the Redis socket.io adapter; broadcasts must go through the adapter, not local io.emit only." },
+        { "h": "Socket connects then immediately disconnects", "p": "Symptom: 'unauthorized' or ping timeout. Fix: verify JWT in handshake; raise pingTimeout if behind slow proxies." },
+        { "h": "Presence never clears", "p": "Symptom: ghosts online. Fix: handle 'disconnecting', remove socketId from the user's set, broadcast only when the set empties." }
+      ],
+      "testing": [
+        "Register/login + protected REST route rejects bad JWT",
+        "Two clients: message in room A not visible in room B",
+        "Reconnect (toggle network) → rejoin works, no duplicate messages",
+        "Typing indicator stops after inactivity / room leave",
+        "Seen ticks update only for the recipient's view",
+        "Rate limit: >30 msgs/min → server rejection",
+        "History pagination: cursor returns older50 without overlap"
+      ],
+      "deploy": [
+        { "h": "Ship", "p": "Compose up on a VPS with TLS via Caddy; set JWT_SECRET and MONGO_URL as secrets; enable mongo auth and Redis password. For multi-node: scale api with the Redis adapter." },
+        { "code": { "lang": "bash", "snippet": "docker compose -f compose.prod.yml up -d --build\ndocker compose scale api=2     # cross-node test with adapter\n\n# Caddy: chat.example.com → reverse_proxy client:5173, api:4000" } },
+        { "h": "README must include", "p": "Architecture diagram, socket event catalogue (name, payload, direction), scaling story (adapter), load-test numbers, screenshots of two-browser demo." }
+      ],
+      "resume": [
+        "Built a realtime chat app (Socket.IO + React + MongoDB): JWT handshake auth, rooms with write-then-broadcast messaging, idempotent client message ids, presence/typing via in-memory maps and debounced events, plus read receipts and unread bookmarks.",
+        "Implemented rate limiting, input length validation and safe text rendering; indexed history with cursor pagination for fast scroll-back.",
+        "Added Redis adapter for multi-node fan-out, a Node load harness measuring p95 ack latency, and README docs with the full socket event catalogue."
+      ],
+      "interview": [
+        { "q": "How do you ensure exactly-once message delivery?", "a": "Persist before broadcast with an idempotent client-generated id, and let reconnects upsert rather than re-insert — the ack carries the canonical message." },
+        { "q": "How does presence work?", "a": "A server map of userId→socketIds; the first connect broadcasts online, the last disconnect broadcasts offline — kept in memory/Redis, not the DB." },
+        { "q": "How would you scale to multiple server nodes?", "a": "The Redis socket.io adapter propagates emits across nodes; sticky sessions or the default polling upgrade handle the handshake — plus shared rate-limit counters." },
+        { "q": "How do you prevent XSS in chat?", "a": "React text rendering by default; if linkifying, parse URLs and allowlist http(s) only; never dangerouslySetInnerHTML with user content." },
+        { "q": "What's the cost of fan-out?", "a": "O(room members) per message; for huge rooms I'd batch emits, partition rooms, and move history reads to a separate read model." }
+      ]
+    }
+  },
+  "p11": {
+    "status": "Unverified",
+    "title": "AI Image Captioning",
+    "difficulty": "Medium",
+    "role": "AI / ML",
+    "tech": ["Python", "TensorFlow", "Flask"],
+    "estimatedTime": "2–3 weeks part-time",
+    "prerequisites": ["Python: functions, lists, dict", "Basic neural net vocabulary (layers, epochs)", "pip + command line"],
+    "summary": "Train a CNN+LSTM captioner on a dataset, export it to SavedModel format, and serve it through a Flask API with a small web UI — upload a photo, get a generated sentence back, with the whole inference path documented.",
+    "info": {
+      "whatItIs": "A model that looks at an image and writes a sentence about it: 'a dog runs on the beach'. Real-life example: Facebook/Instagram auto-alt-text for accessibility, and Google Photos' search-by-description — this project is a small, honest version of that pipeline.",
+      "problem": "Billions of images lack text descriptions; manual alt-text is expensive. Who faces it: accessibility teams, e-commerce cataloguing, media archives. Why it matters: it combines CNN feature extraction (computer vision) with sequence generation (NLP) — the classic encoder-decoder pattern behind image captioning, VQA and visual agents.",
+      "flow": [
+        ["User", "Uploads a photo in the browser or POSTs it to /predict with curl."],
+        ["Frontend", "Flask template: upload form, preview image, generated caption with confidence-free honesty note (demo output)."],
+        ["API", "Flask: receives image → preprocess (resize/normalise) → CNN encoder → LSTM decoder greedy-decodes tokens → detokenise → JSON response."],
+        ["Database", "Model files (SavedModel/weights) + caption vocabulary JSON + optional predictions log (sqlite) for demos."]
+      ],
+      "features": {
+        "must": ["Training script on Flickr8k/30k-style data (or documented subset)", "CNN encoder (MobileNetV2/ResNet50) + LSTM decoder trained end-to-end", "Inference endpoint /predict with image upload", "Greedy + beam-search decode options", "Vocab/tokeniser saved with the model", "Flask UI with preview + caption", "README: data, metrics (BLEU), honest limitations"],
+        "good": ["Attention heatmap visualisation", "Batch predict endpoint", "ONNX export for faster inference", "Caption style tuning (length, vocabulary)", "Docker image for one-command demo"]
+      },
+      "concepts": [
+        { "t": "Encoder–decoder", "d": "CNN encodes the image into a vector; LSTM decodes it word by word. Example: MobileNetV2 outputs a2048-d vector; the decoder's first step consumes it to emit 'a'." },
+        { "t": "Teacher forcing", "d": "During training, feed the true previous word to speed learning; at inference use your own predictions. Example: mismatch here causes garbled later words if ignored." },
+        { "t": "Beam search", "d": "Keep the top-k partial sentences and expand them; better than always picking the hottest word. Example: k=3 often fixes missing articles ('a dog' vs 'dog')." },
+        { "t": "BLEU score", "d": "n-gram overlap between generated and reference captions (0–1). Example: BLEU-4 of0.35 on Flickr8k is a typical honest baseline to report." },
+        { "t": "Vocabulary + <start>/<end> tokens", "d": "Fixed word↔id maps and boundary tokens the decoder learns to emit. Example: missing <end> → runaway sentences." }
+      ],
+      "stack": [
+        { "t": "TensorFlow/Keras", "d": "tf.keras applications give pretrained CNNs; fit() on (image, caption) pairs is the standard teaching stack." },
+        { "t": "Flask", "d": "Minimal Python serving: multipart upload → JSON; the simplest path from notebook to endpoint." },
+        { "t": "MobileNetV2", "d": "Lightweight pretrained encoder — trains on a laptop GPU (or CPU subset) while staying demoable." }
+      ],
+      "data": [
+        { "table": "captions.csv", "fields": "image_id, caption_id, caption", "sample": "1000268201_693b08cb0e.jpg, 0, 'a child in a pink dress is climbing stairs (sample data)'" },
+        { "table": "images/", "fields": "image files matching image_id", "sample": "images/1000268201_693b08cb0e.jpg (sample data)" },
+        { "table": "vocab.json", "fields": "word → id (plus <pad>, <start>, <end>, <unk>)", "sample": "{\"<start>\":1, \"a\":5, \"dog\":42, \"<end>\":2} (sample data)" }
+      ],
+      "output": "A trained checkpoint + vocab, a Flask app showing caption-on-upload in the browser, curl examples returning JSON, BLEU numbers on a held-out set, and a README that states clearly what the model does and doesn't do.",
+      "challenges": [
+        { "p": "Captions look random on small data/epochs.", "a": "Use a pretrained encoder, freeze early layers first, and report BLEU on a fixed val split so improvement is measurable." },
+        { "p": "Train/serve skew (different resize/normalisation).", "a": "One shared preprocess() imported by both training and serving; save it alongside the model." },
+        { "p": "Vague or wrong captions at inference.", "a": "Beam search + length penalty; show top-3 beams in the UI so users see alternatives." }
+      ],
+      "career": {
+        "role": "ML Engineer (Multimodal)",
+        "skills": ["Encoder-decoder modelling", "Training → serving pipeline", "Evaluation with BLEU"],
+        "pitch": "I built an image captioning system end-to-end: MobileNetV2 encoder + LSTM decoder with teacher forcing, beam-search inference, shared preprocess to avoid train/serve skew, BLEU evaluation, and a Flask API with documented limitations."
+      }
+    },
+    "roadmap": [
+      { "title": "Get data + inspect it", "goal": "Dataset on disk with verified pairs and a stats cell.", "what": "Download Flickr8k (or a documented subset for size), confirm every caption's image exists, print images count, captions-per-image, vocab size, sample captions. Visualise5 random images with their captions.", "code": { "lang": "python", "snippet": "import pandas as pd\ncap = pd.read_csv('captions.csv')\nimgs = set(os.listdir('images'))\ncap['ok'] = cap.image_id.isin(imgs)\nprint(cap.ok.mean(), cap.caption.str.split().str.len().describe())\n# plot5 samples with titles" }, "doneWhen": "100% caption-image match, caption-length stats printed,5 sample pairs visualised.", "mistake": "Training before checking duplicates/leakage — identical images across train and val inflate scores.", "stuck": { "errors": ["Missing images → filter with the ok mask and report the drop rate.", "Corrupt image file → wrap PIL open in try/except and skip with a log."], "hints": ["Split by image_id, never by caption row.", "Cache image paths in a parquet for fast epochs."], "topics": ["Dataset hygiene", "Train/val splitting"] } },
+      { "title": "Preprocessing: vocab + sequences", "goal": "Tokenised sequences with boundaries and padding.", "what": "Lowercase, strip punctuation, keep captions with3–25 words. Build vocab (min word freq ≥5), map words↔ids, add <start>/<end>, pad to max_len. Save vocab.json and the preprocess function.", "code": { "lang": "python", "snippet": "def clean(t): return re.sub(r'[^a-z0-9 ]', '', t.lower()).strip()\ncap['clean'] = cap.caption.map(clean)\nwords = Counter(' '.join(cap.clean).split())\nvocab = {w for w, c in words.items() if c >= 5}\n# seq = ['<start>'] + w.split() + ['<end>'] → pad to max_len" }, "doneWhen": "vocab.json saved; sample sequences show <start> … <end> with consistent padding.", "mistake": "No frequency cutoff → tiny vocab of one-off words bloats the embedding layer.", "stuck": { "errors": ["Exploding vocab → raise min freq or cap top10k words.", "OOV at inference → map to <unk> gracefully."], "hints": ["Store max_len with the vocab.", "Count stats: avg tokens before/after cleaning."], "topics": ["Tokenisation", "Vocabulary construction"] } },
+      { "title": "CNN encoder on disk", "goal": "Precomputed feature vectors for every image (one pass).", "what": "Load MobileNetV2 (include_top=False, pooling avg); loop images in batches, resize224, preprocess_input, extract2048-d features, save to .npy or h5 keyed by image_id. This turns training into a fast array job.", "code": { "lang": "python", "snippet": "base = tf.keras.applications.MobileNetV2(include_top=False, pooling='avg')\nfor batch_paths in chunks(all_paths, 64):\n    x = tf.keras.applications.mobilenet_v2.preprocess_input(\n        tf.io.decode_jpeg([read(p) for p in batch_paths], channels=3))\n    feats[ids] = base(x).numpy()" }, "doneWhen": "Feature matrix shape = (num_images, 2048); spot-check visual similarity for near-duplicate vectors.", "mistake": "Resizing with wrong preprocess (0–1 vs −1–1) — mismatched scaling silently wrecks features.", "stuck": { "errors": ["OOM during extraction → smaller batch or tf.data pipeline.", "Features look constant → check preprocess_input was applied."], "hints": ["np.savez_compressed to save disk.", "Freeze the encoder during first training run."], "topics": ["Transfer learning", "Feature caching"] } },
+      { "title": "Decoder + training loop", "goal": "Model that lowers val loss over epochs.", "what": "Keras model: input features (2048) → Dense embedding of token ids → LSTM(256) → softmax over vocab; loss = sparse categorical crossentropy with masking for padding; Adam lr1e-3. Train with teacher forcing: X = seq[:-1], y = seq[1:].", "code": { "lang": "python", "snippet": "feat_in = Input((2048,)); f = Dense(256, activation='relu')(feat_in)\ncap_in = Input((max_len-1,)); x = Embedding(vocab_size, 256, mask_zero=True)(cap_in)\nx = LSTM(256)(x, initial_state=[f, f])   # h0 = c0 = image vector\nout = Dense(vocab_size, activation='softmax')(x)\nmodel = Model([feat_in, cap_in], out)\nmodel.compile(optimizer=Adam(1e-3), loss='sparse_categorical_crossentropy')" }, "doneWhen": "Val loss decreases across epochs; sample greedy captions look word-like (not gibberish) by epoch5–10.", "mistake": "Forgetting mask_zero → padding tokens pollute the loss and outputs.", "stuck": { "errors": ["Loss = ln(vocab_size) stuck → LR too high/low; check label shift (teacher forcing alignment).", "OOM → smaller batch or LSTM units."], "hints": ["Checkpoint best-val weights.", "Log10 sample captions each epoch — eyeballing beats loss curves here."], "topics": ["Sequence-to-sequence", "Loss masking"] } },
+      { "title": "Inference: greedy + beam search", "goal": "A caption() function usable by the API.", "what": "Given a feature vector: start with <start>, loop: predict next token (greedy argmax or beam of k), stop at <end> or max_len. Implement beam search with cumulative log-prob scoring. Unit-test both on a fixed feature vector.", "code": { "lang": "python", "snippet": "def beam_search(feat, k=3):\n    beams = [([], 0.0)]          # (token_ids, score)\n    for _ in range(max_len):\n        cand = []\n        for ids, sc in beams:\n            if ids and ids[-1] == END: cand.append((ids, sc)); continue\n            p = model.predict([feat[None], pad(ids)[None]])[0, -1]\n            for i in p.argsort()[-k:]:\n                cand.append((ids + [i], sc + np.log(p[i] + 1e-9)))\n        beams = sorted(cand, key=lambda b: -b[1])[:k]\n    return beams[0][0]" }, "doneWhen": "beams decode to readable captions; greedy and beam outputs differ as expected; both round-trip through id→word.", "mistake": "Scoring with raw probabilities (multiplying → underflow) — sum log-probs instead.", "stuck": { "errors": ["Infinite token loop → always cap max_len and stop on <end>.", "Always the same caption → check you're not feeding a constant feature vector."], "hints": ["Length penalty option to prefer concise captions.", "Return all k beams with scores for the UI."], "topics": ["Autoregressive decoding", "Beam search"] } },
+      { "title": "Flask API + web UI", "goal": "Upload → caption in under a second.", "what": "POST /predict (multipart file): validate type/size, shared preprocess, feature extract, beam decode, return {caption, beams, latency_ms}. UI: single page with drag-drop preview and caption card. Health endpoint with model load status. Cache the model at startup (not per request).", "code": { "lang": "python", "snippet": "@app.route('/predict', methods=['POST'])\ndef predict():\n    f = request.files['image']\n    if not f.filename.lower().endswith(('.jpg', '.png', '.jpeg')):\n        return jsonify(error='jpg/png only'), 400\n    t0 = time.time()\n    feat = extract(preprocess(f.read()))\n    beams = beam_search(feat, k=3)\n    return jsonify(caption=beams[0], alternatives=beams[1:],\n                   latency_ms=round((time.time()-t0)*1000))" }, "doneWhen": "Browser upload returns a caption with <500ms latency; curl example in README reproduces it.", "mistake": "Loading weights per request — load once in a module-level global or @lru_cache.", "stuck": { "errors": ["413 payload too large → set MAX_CONTENT_LENGTH and resize early.", "Preprocess mismatch vs training → import the same function; assert output shape in a test."], "hints": ["Return latency_ms to measure honestly.", "Friendly errors for non-image files."], "topics": ["Model serving", "Request validation"] } },
+      { "title": "Evaluate: BLEU + qualitative sheet", "goal": "Numbers and pictures of what works/fails.", "what": "On a held-out set (≥1000 images): compute BLEU-1/4 (nltk or sacrebleu) for greedy vs beam. Build a grid of8 images: reference captions vs generated, including3 known failures. State limitations honestly in README.", "code": { "lang": "python", "snippet": "from nltk.translate.bleu_score import corpus_bleu\nrefs = [[c.split() for c in group] for group in val_refs]\nhyps = [generate(f).split() for f in val_feats]\nprint('BLEU-1', corpus_bleu(refs, hyps, weights=(1,0,0,0)))\nprint('BLEU-4', corpus_bleu(refs, hyps, weights=(0.25,)*4))" }, "doneWhen": "BLEU table for greedy vs beam published; failure grid included; no cherry-picked-only examples.", "mistake": "Evaluating on training images — leakage; split strictly by image_id.", "stuck": { "errors": ["BLEU=0 → comparing lists vs strings, or refs shaped wrong (needs list-of-lists).", "Beam always lower than greedy → check normalisation by length."], "hints": ["Report dataset size and split next to scores.", "Include examples where the model says 'person' instead of 'woman' — bias discussion adds depth."], "topics": ["BLEU metrics", "Honest evaluation"] } },
+      { "title": "Package + README demo", "goal": "One-command reproduction and a clear story.", "what": "requirements.txt pinned; docker optional; README with: pipeline diagram, data instructions (sample data disclaimer), train command, serve command, curl example, BLEU table, failure grid image, limitations (domain, bias, vocabulary), and future work (attention, transformers).", "code": { "lang": "bash", "snippet": "python train.py --data data/ --epochs 20 --out checkpoints/\npython app.py                      # http://localhost:5000\ncurl -F image=@dog.jpg http://localhost:5000/predict\n# → {\"caption\":\"a dog runs on the beach\",\"latency_ms\":84}" }, "doneWhen": "Fresh clone → train (or download checkpoint) → serve → predict works exactly per README.", "mistake": "No checkpoint sharing — training from scratch may take hours; publish weights or a short-epoch demo mode.", "stuck": { "errors": ["Checkpoint missing → document a download link or a --demo fast path.", "Dependency conflict → pin versions; test in a clean venv."], "hints": ["Architecture diagram (image) at the top of README.", "List hardware/epochs for your reported scores."], "topics": ["Reproducibility", "ML project writing"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Python 3.10+, TensorFlow2.x, ~2 GB disk for Flickr8k subset (or use the bundled sample), CPU is fine for the demo path." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd image-captioning\npython -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt      # tensorflow flask nltk pillow pandas\npython scripts/download_data.py      # Flickr8k subset (sample data)\npython scripts/extract_features.py --out features/\npython train.py --epochs 20 --out checkpoints/\npython app.py                        # :5000" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "image-captioning/\n├── data/\n│   ├── images/  captions.csv  vocab.json    (sample data)\n│   └── features.npz                          # precomputed CNN features\n├── train.py           # encoder-decoder training\n├── captioning/\n│   ├── preprocess.py  # shared by train + serve (anti-skew)\n│   ├── model.py       # build_model()\n│   └── decode.py      # greedy + beam_search\n├── app.py             # Flask: /predict, /health, UI route\n├── templates/index.html\n├── checkpoints/       # best weights (gitignore large files)\n├── eval/bleu.py\n├── requirements.txt\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Artifacts", "p": "The 'database' here is model + vocab + features. Sample entries are sample data." },
+        { "code": { "lang": "text", "snippet": "checkpoints/best/          # SavedModel or .weights.h5 + config.json\nvocab.json                 # {\"<start>\":1, \"<end>\":2, \"a\":5, …}\nfeatures.npz               # keys=image_id, values=float32[2048]\npredictions_log.sqlite     # optional: {ts, filename, caption, latency_ms} (sample rows)" } }
+      ],
+      "errors": [
+        { "h": "Garbage captions after training", "p": "Symptom: random word salad. Fix: check teacher-forcing alignment (X=seq[:-1], y=seq[1:]), mask_zero=True, and that vocab saved matches the embedding size." },
+        { "h": "Great in notebook, bad in Flask", "p": "Symptom: different outputs for same image. Fix: train/serve skew — import one shared preprocess; assert identical output shape in a test." },
+        { "h": "Loss flat at ln(vocab_size)", "p": "Symptom: no learning. Fix: LR schedule (1e-3 with decay), confirm features actually vary across images, and labels are integer ids (not one-hot)." },
+        { "h": "OOM on GPU/CPU", "p": "Symptom: crash mid-epoch. Fix: smaller batch, precomputed features (no CNN during train), and clear_session between runs." }
+      ],
+      "testing": [
+        "preprocess() output identical for train and serve paths",
+        "vocab round-trip: word→id→word on sample captions",
+        "beam search terminates on <end> or max_len for100 random features",
+        "/predict rejects non-image upload with400",
+        "BLEU script runs on val split and prints BLEU-1/4",
+        "app.py boots with model loaded once (check startup log timing)"
+      ],
+      "deploy": [
+        { "h": "Serve it", "p": "Docker image with model baked in (or volume-mounted); gunicorn with2 workers for demos; or deploy to any Python host with a512MB+ model file." },
+        { "code": { "lang": "bash", "snippet": "docker build -t captioner . && docker run -p 5000:5000 captioner\ngunicorn -w 2 -b 0.0.0.0:5000 app:app\n\n# smoke test\ncurl -F image=@dog.jpg http://localhost:5000/predict" } },
+        { "h": "README must include", "p": "Pipeline diagram, data + sample disclaimer, train/serve commands, curl example, BLEU table with split size, failure grid, limitations (domain shift, bias, closed vocabulary), hardware/epochs." }
+      ],
+      "resume": [
+        "Trained an image captioning model (MobileNetV2 encoder + LSTM decoder with teacher forcing, padding masks, best-checkpointing) and built beam-search decoding with k alternatives.",
+        "Eliminated train/serve skew with a single shared preprocess module; exposed a Flask /predict API returning caption, beams and latency_ms plus a drag-drop UI.",
+        "Evaluated honestly: BLEU-1/4 on a held-out image split for greedy vs beam, a visible failure grid, and documented limitations in the README."
+      ],
+      "interview": [
+        { "q": "Explain the encoder-decoder architecture.", "a": "A pretrained CNN encodes the image to a fixed vector; an LSTM decodes it word-by-word conditioned on that vector, trained with teacher forcing and padding-masked cross-entropy." },
+        { "q": "Why beam search over greedy?", "a": "Greedy commits to the locally best word; beam keeps k partial hypotheses and scores them by cumulative log-prob, usually fixing articles and endings." },
+        { "q": "How do you evaluate caption quality?", "a": "Corpus BLEU (1 and 4) on a held-out image split plus qualitative grids of successes and failures — BLEU alone misses fluency and hallucination." },
+        { "q": "What causes train/serve skew here?", "a": "Different resize/normalisation paths — I enforce one shared preprocess imported by both training and the API, with a shape-identity test." },
+        { "q": "What would you improve next?", "a": "Add attention over CNN spatial maps, then a ViT+transformer decoder; distil to ONNX for latency." }
+      ]
+    }
+  },
+  "p12": {
+    "status": "Unverified",
+    "title": "API Rate Limiter",
+    "difficulty": "Hard",
+    "role": "Software Engineering",
+    "tech": ["Java", "Spring Boot", "Redis"],
+    "estimatedTime": "3–4 weeks part-time",
+    "prerequisites": ["Java: streams, lambdas, Optional", "Spring Boot: controllers, filters", "Maven basics", "HTTP status semantics"],
+    "summary": "A production-grade rate-limiting service and library: token-bucket and sliding-window algorithms, Redis Lua for atomic counters, a Spring filter with standard headers, a live dashboard, load tests proving fairness — deployable via Docker.",
+    "info": {
+      "whatItIs": "A component that decides how many requests a client may make per time window and what to do when they exceed it: HTTP429, Retry-After, X-RateLimit-* headers, and a dashboard showing live buckets. Real-life example: every public API you've used (Stripe, GitHub) rejecting you with 'rate limit exceeded' — you're building the thing that does that.",
+      "problem": "Unlimited APIs get scraped, brute-forced and bankrupted by one bad client. Who faces it: platform teams, API product owners, security engineers. Why it matters: rate limiting touches distributed systems (atomicity, fail-open vs fail-closed), HTTP standards and back-pressure — a favourite deep-dive in backend interviews.",
+      "flow": [
+        ["User", "Client hits GET /api/resource with an API key; gets data or429 with Retry-After."],
+        ["Frontend", "Thymeleaf/JS dashboard: per-key buckets, refill rates, live429 counter, algorithm switch (token bucket vs sliding window)."],
+        ["API", "Spring Boot: OncePerRequestFilter → RateLimiter interface → Redis Lua script → allow/deny + headers; @RateLimited annotation alternative."],
+        ["Database", "Redis: keys limit:{key}:{window} with INCR/EXPIRE or Lua token-bucket state; optional Postgres for key registry + audit." ]
+      ],
+      "features": {
+        "must": ["Token-bucket limiter (capacity, refill rate) with Redis Lua atomicity", "Sliding-window counter alternative", "Standard headers: X-RateLimit-Limit/Remaining/Reset, Retry-After on429", "Per-API-key and per-IP strategies", "Config: limits per route via properties/yaml", "Key registry (create/revoke keys) + health endpoint", "JUnit tests + load test showing fairness", "Docker compose (app + redis)"],
+        "good": ["Dashboard of live buckets", "Fail-open/fail-closed switch on Redis outage", "Annotation-based @RateLimited(n=100, window=MINUTES)", "Distributed limiter across instances (already Redis-backed)", "Prometheus metrics (allowed/denied counters)"]
+      },
+      "concepts": [
+        { "t": "Token bucket", "d": "Bucket holds N tokens refilled at R/sec; a request consumes one; empty = deny. Example:100 tokens,10/s refill → burst of100 then steady10/s." },
+        { "t": "Sliding window vs fixed window", "d": "Fixed windows reset on the clock boundary (burst at edges); sliding counts a rolling range or approximates with weighted counters. Example: fixed window lets2×limit through across a boundary; sliding doesn't." },
+        { "t": "Atomicity via Lua", "d": "Redis executes a Lua script as one operation — read-check-write without races. Example: two concurrent requests can't both see the last token and both proceed." },
+        { "t": "Fail-open vs fail-closed", "d": "Redis down: let traffic through (fail-open, availability) or reject all (fail-closed, protection). Example: public APIs usually fail-open with alerts." },
+        { "t": "429 + Retry-After", "d": "Standard contract: tell clients exactly when to come back (seconds or HTTP-date). Example: Retry-After: 30 halves your support tickets." }
+      ],
+      "stack": [
+        { "t": "Spring Boot", "d": "Filters, annotations and config binding are the Java-standard way to ship middleware like this." },
+        { "t": "Redis + Lua", "d": "Shared counter store with script-level atomicity — the same pattern used by production limiters." },
+        { "t": "JUnit + Testcontainers", "d": "Integration tests against a real Redis container prove the Lua behaviour, not mocks." },
+        { "t": "Docker Compose", "d": "app + redis up in one command for demos and load tests." }
+      ],
+      "data": [
+        { "table": "Redis limit:{key}:{route}", "fields": "tokens (float, token bucket) + last_refill_ms, or window counters", "sample": "limit:k_abc:GET_/api/data → tokens=42.5, last=1708365600000 (sample data)" },
+        { "table": "api_keys (Postgres, optional)", "fields": "key_hash, owner, plan, rpm_limit, active, created_at", "sample": "hash=sha256(…), owner='demo@corp.test', plan='free', rpm_limit=100 (sample data)" },
+        { "table": "audit (optional)", "fields": "ts, key_id, route, decision(allow/deny), remaining", "sample": "ts=2026-02-14T10:00:03Z, k_abc, /api/data, deny, 0 (sample data)" }
+      ],
+      "output": "A runnable Spring Boot jar/compose stack that: enforces configurable limits with correct headers, survives concurrent load without exceeding limits (verified by tests), exposes a key registry + dashboard, and documents algorithm choice and failover behaviour in the README.",
+      "challenges": [
+        { "p": "Concurrent requests race the counter.", "a": "Move check-and-decrement into one Lua script; never INCR then read-then-decide across multiple round trips." },
+        { "p": "Fixed-window boundary bursts.", "a": "Offer sliding window (log or weighted approximation) and document when each is acceptable." },
+        { "p": "Redis outage behaviour.", "a": "Configurable fail-open/fail-closed with metrics + alerting; default documented, not implicit." }
+      ],
+      "career": {
+        "role": "Backend Engineer (Platform/API)",
+        "skills": ["Distributed coordination", "HTTP standards compliance", "Middleware design"],
+        "pitch": "I designed a rate-limiting library: atomic Redis Lua token bucket + sliding window, standard X-RateLimit/Retry-After headers, pluggable key strategies, Testcontainers concurrency tests proving no over-admission, and documented fail-open behaviour."
+      }
+    },
+    "roadmap": [
+      { "title": "Spring Boot scaffold + config model", "goal": "Running app with typed limit configuration.", "what": "Spring Boot project with a demo controller GET /api/data. Define RateLimitProperties (per-route: capacity, refillPerSecond, algorithm) bound from application.yaml. Add /actuator/health. Unit-test config binding.", "code": { "lang": "java", "snippet": "@ConfigurationProperties(prefix = \"ratelimit\")\npublic record RateLimitProperties(Map<String, RouteLimit> routes,\n    Algorithm algorithm = Algorithm.TOKEN_BUCKET, boolean failOpen = true) {\n  public record RouteLimit(long capacity, double refillPerSecond) {}\n}\n// yaml:\n// ratelimit.routes.\"GET_/api/data\": { capacity: 10, refill-per-second: 2 }" }, "doneWhen": "App boots; properties object populated in a test; unknown route falls back to a default limit.", "mistake": "Hardcoding limits in the filter — config must change without a rebuild (env/yaml).", "stuck": { "errors": ["Properties null → @EnableConfigurationProperties or @ConfigurationPropertiesScan missing.", "Map key with slashes in yaml → quote the key."], "hints": ["Use records for immutable config.", "Log effective limits at startup for demo clarity."], "topics": ["Configuration binding", "Actuator"] } },
+      { "title": "Limiter interface + in-memory token bucket", "goal": "Pure-Java algorithm with concurrency tests.", "what": "interface RateLimiter { Decision tryAcquire(String key); } Implementation TokenBucket with capacity/refill using last-refill timestamp math. Synchronize per key (ConcurrentHashMap of locks or atomic update loop). Decision record: allowed, remaining, retryAfterSec.", "code": { "lang": "java", "snippet": "public synchronized Decision tryAcquire(String key) {\n  long now = clock.millis();\n  double elapsed = (now - state.last) / 1000.0;\n  state.tokens = Math.min(capacity, state.tokens + elapsed * refillPerSecond);\n  state.last = now;\n  if (state.tokens >= 1) { state.tokens -= 1; return allow(state.tokens); }\n  double wait = (1 - state.tokens) / refillPerSecond;\n  return deny((long) Math.ceil(wait));\n}" }, "doneWhen": "JUnit test: burst of capacity allowed, next denied with correct retryAfter; refill over time restores tokens.", "mistake": "Refilling with sleep() in the request thread — compute from elapsed time, never block.", "stuck": { "errors": ["Over-admission under threads → non-atomic read-modify-write; use synchronized or CAS loop.", "Clock jumps → use monotonic clock (System.nanoTime) for intervals."], "hints": ["Property-test: N threads × M requests never exceed capacity + refill×duration.", "Keep algorithm free of Redis — that's the next step."], "topics": ["Token bucket math", "Concurrency control"] } },
+      { "title": "Redis Lua token bucket (atomic)", "goal": "Shared state safe across instances.", "what": "Lua script: HGET tokens,last → compute refill → if ≥1 HINCRBYFLOAT -1 → return allow+remaining else return deny+retry. Wrap with DefaultRedisScript. Keys: limit:{key}:{route}. Add TTL = time to full refill.", "code": { "lang": "lua", "snippet": "-- KEYS[1]=key, ARGV[1]=capacity, ARGV[2]=refill/sec, ARGV[3]=now_ms\nlocal t = tonumber(redis.call('HGET', KEYS[1], 'tokens') or ARGV[1])\nlocal last = tonumber(redis.call('HGET', KEYS[1], 'last') or ARGV[3])\nlocal dt = (ARGV[3] - last) / 1000.0\nt = math.min(ARGV[1], t + dt * ARGV[2])\nif t >= 1 then\n  redis.call('HSET', KEYS[1], 'tokens', t - 1, 'last', ARGV[3])\n  redis.call('EXPIRE', KEYS[1], math.ceil(ARGV[1] / ARGV[2]) + 10)\n  return {1, t - 1}\nelse\n  redis.call('HSET', KEYS[1], 'tokens', t, 'last', ARGV[3])\n  return {0, math.ceil((1 - t) / ARGV[2])}\nend" }, "doneWhen": "Integration test with10 parallel threads against real Redis (Testcontainers): exactly `capacity` successes per refill window.", "mistake": "Multiple round trips (GET then SET) — races under concurrency; the whole decision lives in one script.", "stuck": { "errors": ["Lua type errors → all ARGV come as strings; tonumber() everything.", "EXPIRE missing → keys leak; always set TTL."], "hints": ["Script sha1 cached via DefaultRedisScript.", "Log script returns for debugging."], "topics": ["Redis Lua", "Atomic operations"] } },
+      { "title": "HTTP filter + standard headers", "goal": "Requests shaped as clients expect.", "what": "OncePerRequestFilter: resolve key (X-API-Key header → principal → IP), call limiter, set X-RateLimit-Limit/Remaining/Reset (epoch seconds until full), and on deny return429 JSON with Retry-After. Allow through to controller when allowed. Exclude health endpoint.", "code": { "lang": "java", "snippet": "var d = limiter.tryAcquire(key);\nrsp.setHeader(\"X-RateLimit-Limit\", String.valueOf(d.capacity()));\nrsp.setHeader(\"X-RateLimit-Remaining\", String.valueOf(d.remaining()));\nrsp.setHeader(\"X-RateLimit-Reset\", String.valueOf(d.resetEpochSec()));\nif (!d.allowed()) {\n  rsp.setHeader(\"Retry-After\", String.valueOf(d.retryAfterSec()));\n  rsp.setStatus(429);\n  rsp.getWriter().write(\"{\\\"error\\\":\\\"rate limit exceeded\\\"}\");\n  return;\n}\nchain.doFilter(req, rsp);" }, "doneWhen": "curl -i shows correct headers; the limit+1st request is429 with Retry-After matching refill math.", "mistake": "Missing Retry-After or wrong seconds — clients (SDKs) rely on it for backoff.", "stuck": { "errors": ["Filter runs on every route → order=@Ordered + URL include patterns.", "Body written after chain → write deny response and return before chain."], "hints": ["Content-Type application/json on429.", "Expose limit per route from config in the header."], "topics": ["Servlet filters", "HTTP429 semantics"] } },
+      { "title": "Sliding-window algorithm + switch", "goal": "Second algorithm selectable per config.", "what": "Implement sliding-window counter: keep per-minute fixed counters at t and t-1, weight the older by window overlap: count = c_prev×(1−elapsed/win) + c_now. Add Algorithm.SLIDING_WINDOW to config; strategy picked at bean creation. Document tradeoffs in README (memory vs accuracy).", "code": { "lang": "java", "snippet": "long winMs = 60_000;\nlong slot = now / winMs;\nlong elapsed = now % winMs;\ndouble prev = get(key, slot - 1);\ndouble cur = get(key, slot);\ndouble est = prev * (1 - elapsed / (double) winMs) + cur;\nif (est >= limit) return deny(...);\nincr(key, slot);" }, "doneWhen": "Tests prove: sliding window blocks the cross-boundary double-spend that fixed window allows.", "mistake": "Comparing algorithms in prose only — write the boundary-burst test that demonstrates the difference.", "stuck": { "errors": ["Counts never expire → EXPIRE per slot key (2 windows is enough).", "Weight inverted → older slot weight =1−elapsed/win."], "hints": ["Config can set algorithm globally or per route.", "Mention log-accurate sliding variant as future work."], "topics": ["Window strategies", "Tradeoff documentation"] } },
+      { "title": "Key registry + revocation", "goal": "Create/list/revoke API keys with limits.", "what": "Postgres (or in-memory for demo): POST /admin/keys {owner, rpm} returns the key once (store hash only), GET list masked, DELETE revoke → limiter cache evicted. Validate X-API-Key against registry before limiting. Include a seeded demo key in README.", "code": { "lang": "java", "snippet": "@PostMapping(\"/admin/keys\")\nKeyDto create(@RequestBody CreateKey req) {\n  String raw = UUID.randomUUID().toString().replace(\"-\", \"\");\n  repo.save(new ApiKeyEntity(sha256(raw), req.owner(), req.rpm(), true));\n  return new KeyDto(raw, req.owner(), req.rpm()); // shown once\n}\n// filter: sha256(header) → lookup → inactive ⇒ 401" }, "doneWhen": "Full lifecycle works: create → use → rate limited at that key's rpm → revoke →401 immediately.", "mistake": "Storing raw keys — hash them (SHA-256) like passwords-lite; show raw only at creation.", "stuck": { "errors": ["Revoked key still passes → limiter caches decisions; add cache invalidation on revoke.", "Demo users lose the key → print once + README seed script."], "hints": ["Mask keys in lists (abc…7f).", "Per-plan default limits in config."], "topics": ["Key management", "Revocation"] } },
+      { "title": "Concurrency + fairness load tests", "goal": "Evidence: no over-admission, fair per-key behaviour.", "what": "JUnit Testcontainers test: K threads hit tryAcquire concurrently — assert successes == capacity exactly. Load test (Gatling/JMeter or a script): two keys with different limits; plot admitted vs time; show one noisy neighbour can't starve the other (per-key buckets).", "code": { "lang": "java", "snippet": "@Test\nvoid noOverAdmissionUnderConcurrency() {\n  int threads = 16, perThread = 50;\n  var pool = Executors.newFixedThreadPool(threads);\n  // all call limiter.tryAcquire(\"k1\") concurrently\n  long allowed = futures.stream().filter(f -> f.get().allowed()).count();\n  assertEquals(10, allowed);   // capacity = 10, no refill during test\n}" }, "doneWhen": "Concurrency test green (exactly capacity allowed); load report shows independent buckets per key.", "mistake": "Testing only single-threaded paths — rate limiters live or die under concurrency.", "stuck": { "errors": ["Flaky count → freeze time (inject Clock) or set refill=0 for the test.", "Load tool not installed → write a small Java/Python async client instead."], "hints": ["Report p99 latency of allowed vs denied paths.", "Screenshot charts for README."], "topics": ["Concurrent testing", "Fairness analysis"] } },
+      { "title": "Failover, metrics, docs, Docker", "goal": "Operable service with honest docs.", "what": "Redis-down behaviour: configurable failOpen/failClosed + counter metric; Micrometer counters allowed/denied; dashboard page (simple) showing live bucket stats; docker-compose (app+redis+optional pg); README: algorithms, config reference, header contract, failure modes, load-test results.", "code": { "lang": "yaml", "snippet": "services:\n  redis: { image: redis:7-alpine }\n  app:\n    build: .\n    environment:\n      SPRING_REDIS_HOST: redis\n      RATELIMIT_FAIL_OPEN: \"true\"\n    depends_on: [redis]\n    ports: [\"8080:8080\"]" }, "doneWhen": "compose up → seeded key demo works; stopping redis triggers documented behaviour + metric; README complete.", "mistake": "Silent failure on Redis outage — always log, count and alert; the mode you run must be explicit.", "stuck": { "errors": ["Metrics missing → add micrometer-registry-prometheus dependency.", "Dashboard empty → poll /admin/stats endpoint every2s."], "hints": ["Document default fail-open rationale.", "Version the Lua script changes (key prefix v1:) to allow safe rollout."], "topics": ["Resilience", "Operational documentation"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "JDK17+, Maven3.9+, Docker (for Redis/Testcontainers), any IDE." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd api-rate-limiter\ndocker compose up -d redis\n./mvnw spring-boot:run            # :8080\n# demo:\ncurl -i -H 'X-API-Key: demo' http://localhost:8080/api/data" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "api-rate-limiter/\n├── src/main/java/com/example/ratelimit/\n│   ├── RateLimitProperties.java\n│   ├── limiter/RateLimiter.java       # interface\n│   ├── limiter/TokenBucket.java       # in-memory\n│   ├── limiter/RedisTokenBucket.java  # Lua-backed\n│   ├── limiter/SlidingWindow.java\n│   ├── web/RateLimitFilter.java       # headers + 429\n│   ├── admin/KeyController.java       # key registry\n│   └── RatelimitApplication.java\n├── src/main/resources/\n│   ├── application.yaml\n│   └── lua/token_bucket.lua\n├── src/test/java/…                    # Testcontainers concurrency tests\n├── load/                              # Gatling or script\n├── docker-compose.yaml\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Redis + optional Postgres", "p": "Redis holds hot bucket state with TTLs; Postgres stores the key registry. Sample values are sample data." },
+        { "code": { "lang": "text", "snippet": "Redis:\n  limit:k_demo:GET_/api/data → HGET tokens=42.5, last=1708365600000, TTL=60s\n  sliding:k_demo:16761600     → counter '37'\n\nPostgres api_keys:\n  key_hash (sha256), owner='demo@corp.test', plan='free', rpm_limit=100,\n  active=true, created_at=2026-02-14T10:00:00Z   (sample data)" } }
+      ],
+      "errors": [
+        { "h": "Limits exceeded under concurrency", "p": "Symptom: test allows capacity+3. Fix: non-atomic GET/SET across threads — move the whole decision into the Lua script (single atomic execution)." },
+        { "h": "Boundary burst passes with fixed window", "p": "Symptom: 2×limit around the minute edge. Fix: switch route to sliding-window algorithm or accept and document." },
+        { "h": "Redis down → all requests hang", "p": "Symptom: timeouts pile up. Fix: short Redis timeout + explicit failOpen/failClosed branch with a metric and log line." },
+        { "h": "Retry-After wrong by a few seconds", "p": "Symptom: clients back off too long/short. Fix: compute wait = (1−tokens)/refill using the same clock as the script (pass now_ms in ARGV)." }
+      ],
+      "testing": [
+        "In-memory bucket: burst=capacity, then deny with correct retryAfter",
+        "Redis Lua via Testcontainers:16 threads ×50 calls → exactly capacity allowed",
+        "Sliding window blocks cross-boundary double-spend (fixed window test shows it does not)",
+        "Headers present on allow;429 + Retry-After on deny",
+        "Revoked key →401 immediately",
+        "Fail-open path returns allow when Redis unreachable (test with stopped container)"
+      ],
+      "deploy": [
+        { "h": "Ship", "p": "docker compose up --build; put behind TLS proxy; set RATELIMIT_FAIL_OPEN and route limits via env; enable Redis persistence (AOF) if buckets must survive restarts." },
+        { "code": { "lang": "bash", "snippet": "docker compose -f compose.prod.yml up -d --build\n# scale app instances — Redis is the shared truth\n# metrics: /actuator/prometheus → scrape with Prometheus\n\ngit tag v1.0 && git push --tags" } },
+        { "h": "README must include", "p": "Algorithm comparison table, config reference, header contract with curl examples, failure-mode matrix (Redis down → fail-open/closed), load-test methodology and numbers, Testcontainers evidence." }
+      ],
+      "resume": [
+        "Designed a rate-limiting service: in-memory and Redis-Lua token buckets plus sliding-window counter, chosen per route via typed Spring configuration, with atomic check-and-decrement eliminating over-admission under16-thread concurrency tests (Testcontainers).",
+        "Shipped standard HTTP contract — X-RateLimit-Limit/Remaining/Reset headers,429 with Retry-After — and a hashed API-key registry with instant revocation.",
+        "Added explicit fail-open/fail-closed Redis-outage behaviour with Micrometer metrics, load tests proving per-key fairness, and Dockerised deployment with documented limits."
+      ],
+      "interview": [
+        { "q": "Token bucket vs sliding window?", "a": "Token bucket allows controlled bursts with smooth refill — great for UX; sliding window gives stricter average-rate fairness at slightly more state — I expose both, selected per route." },
+        { "q": "How do you keep it atomic across instances?", "a": "The entire check-and-decrement runs inside one Redis Lua script — single-threaded execution on Redis means no interleaving, even with multiple app nodes." },
+        { "q": "What happens when Redis goes down?", "a": "Explicit policy: fail-open (default for availability) with a metric and alert, or fail-closed for strict protection — configured, logged, never silent." },
+        { "q": "How do you verify correctness?", "a": "Property-style concurrency tests (exactly capacity admitted with frozen refill) against real Redis in Testcontainers, plus boundary tests where fixed vs sliding windows differ." },
+        { "q": "How do clients know when to retry?", "a": "X-RateLimit-Reset gives the epoch until refill; on denial Retry-After states exact seconds — computed from the same clock input as the Lua decision." }
+      ]
+    }
+  }
+}

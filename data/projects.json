@@ -1,0 +1,25 @@
+{
+  "projects": [
+    { "id": "p01", "title": "Payment Gateway Simulator", "role": "fintech", "level": "job_ready", "difficulty": "Hard", "tech": ["Python", "FastAPI", "PostgreSQL", "Docker"], "desc": "Build a sandbox of a real payment flow: checkout, webhook, refunds and idempotency keys — the exact problems Razorpay interviews ask about." },
+    { "id": "p02", "title": "UPI Transaction Dashboard", "role": "fintech", "level": "intermediate", "difficulty": "Medium", "tech": ["SQL", "Power BI", "Excel"], "desc": "Model 100k synthetic UPI transactions and ship an executive dashboard with failure-rate and merchant insights." },
+    { "id": "p03", "title": "Credit Risk Scoring API", "role": "fintech", "level": "job_ready", "difficulty": "Hard", "tech": ["Python", "Scikit-learn", "REST APIs", "Git"], "desc": "Train a loan-default model, expose it as a versioned REST API with input validation and tests." },
+    { "id": "p04", "title": "Personal Finance Tracker", "role": "fintech", "level": "beginner", "difficulty": "Easy", "tech": ["JavaScript", "React", "LocalStorage"], "desc": "Budgeting app with categories, monthly trends and CSV export — your first portfolio piece." },
+    { "id": "p05", "title": "Churn Prediction Notebook", "role": "data_science", "level": "intermediate", "difficulty": "Medium", "tech": ["Python", "Pandas", "Scikit-learn"], "desc": "End-to-end EDA → feature engineering → model → business recommendations in one clean notebook." },
+    { "id": "p06", "title": "Sales Performance Dashboard", "role": "data_science", "level": "beginner", "difficulty": "Easy", "tech": ["Power BI", "SQL", "Excel"], "desc": "Star-schema a sales dataset and publish a dashboard with drill-downs and KPI cards." },
+    { "id": "p07", "title": "Web-Scraping Pipeline", "role": "data_science", "level": "intermediate", "difficulty": "Medium", "tech": ["Python", "BeautifulSoup", "Airflow"], "desc": "Scrape, clean, dedupe and store job-posting data on a schedule — feeds straight into our roles.json method." },
+    { "id": "p08", "title": "Full-Stack URL Shortener", "role": "software_eng", "level": "intermediate", "difficulty": "Medium", "tech": ["Node.js", "React", "Redis", "Docker"], "desc": "The classic system-design project: short codes, analytics, rate limiting, load tests and a Docker Compose setup." },
+    { "id": "p09", "title": "Real-Time Chat App", "role": "software_eng", "level": "intermediate", "difficulty": "Medium", "tech": ["React", "Socket.io", "Express", "MongoDB"], "desc": "Rooms, typing indicators, message history and presence — deployed with CI on every push." },
+    { "id": "p10", "title": "CI/CD Pipeline for a REST API", "role": "software_eng", "level": "job_ready", "difficulty": "Hard", "tech": ["GitHub Actions", "Docker", "Jest", "AWS"], "desc": "Lint, test, build, push and deploy a service automatically — the skill most fresher job posts quietly require." },
+    { "id": "p11", "title": "Endless Runner (Unity)", "role": "game_dev", "level": "beginner", "difficulty": "Easy", "tech": ["Unity", "C#"], "desc": "Procedural obstacles, score loops, juice (particles, screen shake) and a mobile build." },
+    { "id": "p12", "title": "2D Platformer + Level Editor", "role": "game_dev", "level": "intermediate", "difficulty": "Medium", "tech": ["Unity", "C#", "Tilemaps"], "desc": "Player controllers, collision polish and an in-game editor that saves levels as JSON." },
+    { "id": "p13", "title": "RAG Chatbot Over Your Notes", "role": "ai_ml", "level": "job_ready", "difficulty": "Hard", "tech": ["Python", "LangChain", "Vector DB", "LLM API"], "desc": "Chunking, embeddings, retrieval evals and citations — the highest-demand AI project pattern in 2026 job posts." },
+    { "id": "p14", "title": "Image Classifier with Deployment", "role": "ai_ml", "level": "intermediate", "difficulty": "Medium", "tech": ["PyTorch", "FastAPI", "Docker"], "desc": "Train a CNN, quantify accuracy, wrap it in an API and containerise it for one-command deploy." },
+    { "id": "p15", "title": "Fine-Tune an Open LLM", "role": "ai_ml", "level": "job_ready", "difficulty": "Hard", "tech": ["Hugging Face", "PEFT", "CUDA"], "desc": "LoRA fine-tune a small open model on a domain dataset, eval before/after and write up the tradeoffs." }
+  ],
+  "review_rubric": [
+    "README with problem statement, architecture diagram and screenshots",
+    "Repo with meaningful commit history (no 1-commit dumps)",
+    "Working demo link or 60-second demo video",
+    "At least one test or a documented manual test plan"
+  ]
+}

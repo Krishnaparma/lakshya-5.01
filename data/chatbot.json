@@ -1,0 +1,23 @@
+{
+  "fields": [
+    { "id": "science", "emoji": "🔬", "label": "Science" },
+    { "id": "it", "emoji": "💻", "label": "IT / Computer Science" },
+    { "id": "commerce", "emoji": "📊", "label": "Commerce / Business" },
+    { "id": "design", "emoji": "🎨", "label": "Design / Creative" }
+  ],
+  "levels": [
+    { "id": "beginner", "emoji": "🌱", "label": "Beginner", "hint": "Starting from zero" },
+    { "id": "intermediate", "emoji": "🚀", "label": "Intermediate", "hint": "Know the basics, need depth" },
+    { "id": "job_ready", "emoji": "💼", "label": "Job-ready", "hint": "Prepping for interviews" }
+  ],
+  "menu": [
+    { "id": "skills", "emoji": "📚", "label": "Skills to Study", "desc": "Get a skill list ranked by what jobs actually ask for" },
+    { "id": "hackathons", "emoji": "🏁", "label": "Hackathons", "desc": "Open the hackathon board with deadlines & links" },
+    { "id": "match", "emoji": "🎯", "label": "Check My Profile Match", "desc": "Connect GitHub and see your match score" },
+    { "id": "projects", "emoji": "🧱", "label": "Project Ideas", "desc": "15 industry-level projects recruiters trust" },
+    { "id": "interview", "emoji": "🗣️", "label": "Interview Prep", "desc": "Common interview questions per role" }
+  ],
+  "greeting": "Hi! I'm the Lakshya AI career assistant. I only speak in buttons — tap an option and I'll take it from there.",
+  "fallback": "Pick one of the options below to continue.",
+  "project_ideas_note": "These are the exact project types we review and badge. Build one, push to GitHub, then request a mentor review."
+}

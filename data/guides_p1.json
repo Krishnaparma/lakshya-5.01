@@ -1,0 +1,431 @@
+{
+  "p01": {
+    "status": "Unverified",
+    "title": "Payment Gateway Simulator",
+    "difficulty": "Hard",
+    "role": "FinTech Engineering",
+    "tech": ["Python", "FastAPI", "PostgreSQL", "Docker"],
+    "estimatedTime": "3–4 weeks part-time",
+    "prerequisites": ["Python basics (functions, classes)", "HTTP and REST basics", "SQL: SELECT, INSERT, UPDATE"],
+    "summary": "You will build a sandbox payment gateway: a merchant-facing checkout API, a payments service that authorises and captures money, webhook delivery to merchant servers, refunds, and idempotency keys so retries never double-charge. It reproduces the exact flow Razorpay-style interviews ask about.",
+    "info": {
+      "whatItIs": "A payment gateway is the middle layer between a shop and the banks. This project simulates that layer with fake money: a merchant registers, creates an order, 'pays' it through a test card, and the gateway tells the merchant's server the result via a webhook. Real-life example: you pay on a shopping site, the gateway processes it and informs the shop whether the payment succeeded — here you write both sides of that conversation.",
+      "problem": "Shops cannot talk to every bank directly, and handling payment status reliably is hard: networks drop, clients retry, webhooks arrive twice. Who faces it: developers building any checkout (e-commerce, subscriptions, donations). Why it matters — a bug here means lost money or double charges, which is why companies interview on webhooks, idempotency and reconciliation.",
+      "flow": [
+        ["User", "Opens checkout, enters test card details and clicks Pay."],
+        ["Frontend", "Sends the order id and payment token to your FastAPI checkout endpoint."],
+        ["API", "Creates a payment record, simulates bank approval, then signs and queues a webhook to the merchant's server."],
+        ["Database", "Stores orders, payments and webhook events so status can be retried and audited."]
+      ],
+      "features": {
+        "must": ["Merchant registration with API keys", "Create order + simulate authorize/capture", "Signed webhook delivery with retry", "Idempotency-Key handling on charge", "Refund endpoint (full and partial)", "Payment status page"],
+        "good": ["Webhook event log with redelivery button", "Simple dashboard of success/failure rates", "Docker Compose one-command startup", "Reconciliation script that flags mismatches"]
+      },
+      "concepts": [
+        { "t": "Webhook", "d": "A message the gateway sends to the shop's server when a payment status changes, instead of the shop polling forever. Example: payment succeeds → POST https://shop.example/webhooks with event payment.succeeded." },
+        { "t": "Idempotency key", "d": "A unique ID sent with a request so a retry does not charge the customer twice. Example: the same key returns the first payment object instead of creating a new one." },
+        { "t": "Authorize vs capture", "d": "Authorize reserves the money; capture actually takes it. Example: a hotel authorises at check-in and captures at checkout." },
+        { "t": "Signature verification", "d": "The receiver hashes the payload with a shared secret to prove the webhook really came from the gateway. Example: X-Signature header = HMAC-SHA256(body, secret)." },
+        { "t": "Refund vs void", "d": "Refund returns captured money; void cancels before capture. Example: cancelling an order pre-shipment is a void, returning it post-delivery is a refund." }
+      ],
+      "stack": [
+        { "t": "FastAPI", "d": "Async-friendly Python framework — webhooks and retries are I/O heavy, and FastAPI gives you typed request models for free." },
+        { "t": "PostgreSQL", "d": "Payments need transactional integrity: order, payment and event rows must stay consistent even if the process crashes mid-write." },
+        { "t": "Docker", "d": "Ships the API and database as one compose file so reviewers run your project with a single command." },
+        { "t": "Python", "d": "Dominant language in fintech tooling and the same stack used for the credit-risk and ledger jobs this role targets." }
+      ],
+      "data": [
+        { "table": "orders", "fields": "id, merchant_id, amount_paise, currency, status, created_at", "sample": "id=order_1001, merchant_id=m_acme, amount_paise=49900, currency=INR, status=created (sample data)" },
+        { "table": "payments", "fields": "id, order_id, status, method, idempotency_key, captured_at", "sample": "id=pay_555, order_id=order_1001, status=captured, method=card_visa, idempotency_key=ik_9f3a… (sample data)" },
+        { "table": "webhook_events", "fields": "id, payment_id, type, delivery_status, attempts, signature", "sample": "id=evt_12, payment_id=pay_555, type=payment.succeeded, delivery_status=delivered, attempts=1 (sample data)" }
+      ],
+      "output": "A running gateway where you can register a merchant, pay with a test card, watch a signed webhook hit your mock merchant endpoint, retry a failed delivery, issue a refund, and see every state change in Postgres. README shows the flow with screenshots and a curl transcript.",
+      "challenges": [
+        { "p": "The same webhook can arrive more than once, so the server must not update the order twice.", "a": "Store event ids in a table with a unique constraint; process only when the insert succeeds (dedupe on insert)." },
+        { "p": "Client retries after a timeout can create duplicate payments.", "a": "Require an Idempotency-Key header, store it with a unique index, and return the original payment on repeat." },
+        { "p": "Signatures must be checked on the raw body, not a re-serialised dict.", "a": "Read the raw request bytes for HMAC comparison, then parse JSON." }
+      ],
+      "career": {
+        "role": "Backend / FinTech Engineer",
+        "skills": ["Idempotent API design", "Webhook security", "Transactional data modelling"],
+        "pitch": "I built a payment gateway sandbox with FastAPI and Postgres: signed webhooks with retry and dedupe, idempotency keys that stop double charges, and full refund flows — the same reliability patterns production gateways use."
+      }
+    },
+    "roadmap": [
+      { "title": "Project skeleton and dependencies", "goal": "A running FastAPI app with health endpoint and Postgres connection.", "what": "Create the repo, a virtual environment, install FastAPI, Uvicorn, SQLAlchemy and psycopg, and define the app factory with /health returning {\"status\":\"ok\"}.", "code": { "lang": "bash", "snippet": "python -m venv .venv && source .venv/bin/activate\npip install fastapi uvicorn sqlalchemy psycopg[binary] httpx\nuvicorn app.main:app --reload" }, "doneWhen": "/health returns 200 JSON in your browser.", "mistake": "Installing packages outside the venv and then wondering why uvicorn cannot import them.", "stuck": { "errors": ["ModuleNotFoundError: fastapi → you activated a different interpreter; run `which python`.", "Port already in use → kill the old process or use --port 8001."], "hints": ["Keep one terminal for the server and one for scripts.", "Pin versions in requirements.txt from day one."], "topics": ["Virtual environments", "ASGI vs WSGI"] } },
+      { "title": "Data model: orders, payments, webhook_events", "goal": "Tables created with the constraints that make money safe.", "what": "Write SQLAlchemy models for orders, payments and webhook_events. Add unique indexes on payments.idempotency_key and webhook_events.event_id, and a CHECK that amount_paise > 0.", "code": { "lang": "python", "snippet": "class Payment(Base):\n    __tablename__ = \"payments\"\n    id: Mapped[str] = mapped_column(primary_key=True)\n    order_id: Mapped[str] = mapped_column(ForeignKey(\"orders.id\"))\n    status: Mapped[str] = mapped_column(default=\"pending\")\n    idempotency_key: Mapped[str] = mapped_column(unique=True)" }, "doneWhen": "Tables exist in Postgres and a duplicate idempotency_key insert fails.", "mistake": "Storing money as float — use integer paise/paise-style minor units.", "stuck": { "errors": ["UniqueViolation on idempotency_key → that is the constraint working; catch it and return the existing payment.", "Foreign key error → create the order before the payment."], "hints": ["Sketch the ER diagram on paper before coding.", "One migration per model change."], "topics": ["ACID transactions", "Normalisation"] } },
+      { "title": "Merchant registration and API keys", "goal": "Merchants can sign up and get a key that authenticates calls.", "what": "POST /merchants creates a merchant and returns an api_key (store only its hash). Add a dependency that reads X-Api-Key and resolves the merchant or returns 401.", "code": { "lang": "python", "snippet": "@app.post(\"/merchants\")\ndef create_merchant(name: str, db: Session = Depends(get_db)):\n    key = \"sk_\" + secrets.token_urlsafe(24)\n    m = Merchant(name=name, api_key_hash=hash_key(key))\n    db.add(m); db.commit()\n    return {\"api_key\": key}  # shown only once" }, "doneWhen": "A merchant created via curl can call /orders; a wrong key gets 401.", "mistake": "Returning or logging the plaintext key after creation — show it once, store only the hash.", "stuck": { "errors": ["401 on every call → header name mismatch; check X-Api-Key exactly.", "Key lost after restart → you stored it in memory; persist the hash."], "hints": ["Use secrets.token_urlsafe, not random.random.", "Hash with SHA-256 plus a pepper env var."], "topics": ["API authentication", "Secret hashing"] } },
+      { "title": "Create order and simulate payment", "goal": "A full happy-path charge: order → payment → captured.", "what": "POST /orders creates an order; POST /payments with Idempotency-Key authorizes then captures in one simulated bank call, writing status transitions pending → authorized → captured.", "code": { "lang": "python", "snippet": "@app.post(\"/payments\")\ndef create_payment(req: PaymentReq, db=Depends(get_db),\n                   idem: str = Header(...)):\n    existing = db.query(Payment).filter_by(idempotency_key=idem).first()\n    if existing:\n        return existing\n    pay = simulate_bank(req, idem)\n    db.add(pay); db.commit()\n    return pay" }, "doneWhen": "Two identical requests with the same Idempotency-Key return the same payment id.", "mistake": "Checking idempotency after inserting — race the insert with a unique index instead.", "stuck": { "errors": ["Two payments created on retry → the unique index is missing.", "Status stuck at pending → your simulate_bank never sets captured."], "hints": ["Log every status transition with timestamps.", "Return the same response body for the same key."], "topics": ["Idempotency patterns", "State machines"] } },
+      { "title": "Webhook signing and delivery worker", "goal": "Signed webhooks delivered to merchants with retry.", "what": "Build a delivery function that POSTs the event JSON with an X-Signature HMAC header, records attempts, and retries up to 3 times with backoff on 5xx/timeouts. Deliver asynchronously via BackgroundTasks.", "code": { "lang": "python", "snippet": "sig = hmac.new(SECRET, body, hashlib.sha256).hexdigest()\nawait client.post(merchant.webhook_url, content=body,\n    headers={\"X-Signature\": sig, \"X-Event-Id\": event.id})\n# retry: 1s, 4s, 10s backoff, max 3 attempts" }, "doneWhen": "A mock merchant endpoint (Requestbin-style) receives a signed event and a forced failure retries3 times.", "mistake": "Signing the Python dict after json.dumps with different key order — sign the exact bytes you send.", "stuck": { "errors": ["Merchant reports bad signature → sign raw body bytes, and ensure both sides use the same secret.", "Retries never stop → cap attempts and mark delivery_status=failed."], "hints": ["Store event id in the payload so receivers can dedupe.", "Make delivery idempotent on the sender too."], "topics": ["HMAC signatures", "Exponential backoff"] } },
+      { "title": "Idempotent webhook receiver (merchant side)", "goal": "Receiving the same webhook twice updates the order only once.", "what": "Write the merchant-side endpoint: verify signature, insert event_id into a unique table, and only then flip the order status. Second delivery hits the constraint and is acknowledged with 200 without side effects.", "code": { "lang": "python", "snippet": "if not valid_signature(request):\n    return Response(status_code=400)\ntry:\n    db.add(EventRow(event_id=payload[\"id\"]))\n    db.commit()\n    apply(payload)          # only on first insert\nexcept IntegrityError:\n    db.rollback()           # duplicate → ignore\nreturn {\"received\": True}" }, "doneWhen": "You can replay the same event from the log and the order status does not change twice.", "mistake": "Returning non-200 on duplicates makes the sender retry forever — acknowledge duplicates with 200.", "stuck": { "errors": ["Order updated twice → dedupe insert missing.", "Sender keeps retrying → your handler returned 500 on duplicate."], "hints": ["Treat event_id as the primary dedupe key.", "Keep apply() inside the same transaction as the dedupe row."], "topics": ["Exactly-once processing", "Transactional outbox"] } },
+      { "title": "Refunds and the event log UI", "goal": "Full/partial refunds and a visible delivery log.", "what": "POST /payments/{id}/refunds accepts an optional amount (defaults to remainder), moves status to partially_refunded/refunded, emits payment.refunded, and add a simple HTML/JSON log of webhook_events with a 'Redeliver' button.", "code": { "lang": "python", "snippet": "@app.post(\"/payments/{pid}/refunds\")\ndef refund(pid: str, amount: int | None = None, db=Depends(get_db)):\n    pay = get_payment(db, pid)\n    amount = amount or (pay.amount_paise - pay.refunded_paise)\n    # validate amount <= captured - refunded, then update + emit event" }, "doneWhen": "A captured payment can be refunded fully or partially; the event appears in the log and can be redelivered.", "mistake": "Allowing refunds greater than the captured amount — enforce amount ≤ captured − already refunded.", "stuck": { "errors": ["Refund over-capture → missing validation on the remainder.", "Event not emitted → you updated the row but forgot to queue delivery."], "hints": ["Keep refunded_paise as a running total.", "Every state change produces exactly one event type."], "topics": ["Money invariants", "Event sourcing basics"] } },
+      { "title": "Docker Compose, tests and README", "goal": "One-command run, automated tests, documented demo.", "what": "Write compose.yaml (api + postgres), pytest tests for idempotency, signature and refund validation, seed script with sample merchant data, and a README with curl transcript and architecture diagram.", "code": { "lang": "yaml", "snippet": "services:\n  db: { image: postgres:16, environment: { POSTGRES_DB: gateway } }\n  api:\n    build: .\n    depends_on: [db]\n    ports: [\"8000:8000\"]\n# docker compose up --build" }, "doneWhen": "docker compose up --build then pytest passes and README walkthrough works from a clean clone.", "mistake": "Committing .env with secrets — provide .env.example only.", "stuck": { "errors": ["Containers exit immediately → check `docker compose logs` for missing env vars.", "Tests pass locally, fail in CI → timezone or missing POSTGRES_URL."], "hints": ["Use testcontainers or a dedicated test database.", "Add a demo GIF to the README."], "topics": ["Containerisation", "Test isolation"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Python 3.11+, Docker Desktop, psql client, and any HTTP client (curl or HTTPie)." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd payment-gateway-sim\npython -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt\ncp .env.example .env   # POSTGRES_URL, WEBHOOK_SECRET\ndocker compose up -d db\nuvicorn app.main:app --reload" } },
+        { "h": "Verify", "p": "Visit /docs (FastAPI Swagger) — you should see merchants, orders, payments, refunds and webhook endpoints." }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "payment-gateway-sim/\n├── app/\n│   ├── main.py          # FastAPI app + routes\n│   ├── models.py        # Order, Payment, WebhookEvent\n│   ├── schemas.py       # Pydantic request/response models\n│   ├── security.py      # api keys, HMAC signatures\n│   ├── bank.py          # simulated bank (authorize/capture)\n│   └── delivery.py      # webhook worker + retries\n├── tests/\n│   ├── test_idempotency.py\n│   ├── test_signatures.py\n│   └── test_refunds.py\n├── compose.yaml\n├── requirements.txt\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Schema", "p": "Three tables keep money explainable: orders (intent), payments (state machine), webhook_events (audit + dedupe). Amounts are integer paise." },
+        { "code": { "lang": "sql", "snippet": "CREATE TABLE orders (\n  id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL,\n  amount_paise INTEGER CHECK (amount_paise > 0),\n  status TEXT NOT NULL DEFAULT 'created',\n  created_at TIMESTAMPTZ DEFAULT now());\n\nCREATE TABLE payments (\n  id TEXT PRIMARY KEY, order_id TEXT REFERENCES orders(id),\n  status TEXT NOT NULL, idempotency_key TEXT UNIQUE NOT NULL,\n  amount_paise INTEGER, refunded_paise INTEGER DEFAULT 0);\n\nCREATE TABLE webhook_events (\n  id TEXT PRIMARY KEY, payment_id TEXT,\n  type TEXT NOT NULL, delivery_status TEXT DEFAULT 'pending',\n  attempts INT DEFAULT 0, payload JSONB NOT NULL);\n-- sample data lives in seed.py, labelled as sample data" } }
+      ],
+      "errors": [
+        { "h": "Webhook signature mismatch", "p": "Symptom: receiver returns 400. Fix: HMAC the exact raw bytes you transmit; share the secret via env on both sides; compare with hmac.compare_digest." },
+        { "h": "Duplicate payments on retry", "p": "Symptom: two pay_ rows for one checkout. Fix: enforce UNIQUE(idempotency_key) and return the first row on conflict." },
+        { "h": "Delivery loop storms", "p": "Symptom: merchant endpoint down → thousands of retries. Fix: exponential backoff (1s/4s/10s), max 3 attempts, then delivery_status='failed' with a manual redeliver button." },
+        { "h": "Money drift after refunds", "p": "Symptom: refunded > captured. Fix: single UPDATE with WHERE refunded_paise + :amt <= amount_paise and check rowcount." }
+      ],
+      "testing": [
+        "Same Idempotency-Key twice → same payment id, only one row created",
+        "Tampered payload → signature check fails with 400",
+        "Webhook endpoint returns 500 → retried 3 times then marked failed",
+        "Duplicate event delivery → order status unchanged on second receipt",
+        "Partial refund twice → total never exceeds captured amount",
+        "Unknown API key → 401 on /orders",
+        "docker compose up --build from clean clone → all tests green"
+      ],
+      "deploy": [
+        { "h": "Ship it", "p": "Push to GitHub, build the image, and deploy the API on any container host (Render/Fly/Railway free tiers). Postgres as a managed service; set WEBHOOK_SECRET and POSTGRES_URL as env vars." },
+        { "code": { "lang": "bash", "snippet": "docker build -t gateway-sim .\ndocker run -p 8000:8000 -e POSTGRES_URL=... -e WEBHOOK_SECRET=... gateway-sim\n# README: architecture diagram + curl transcript + demo GIF" } },
+        { "h": "README checklist", "p": "Problem statement, flow diagram, sample curl session (create merchant → order → pay → webhook log → refund), screenshots, test instructions." }
+      ],
+      "resume": [
+        "Built a payment gateway sandbox (FastAPI/Postgres) with signed webhooks, retry+dedupe delivery and idempotency keys that prevent double charges on client retries.",
+        "Modelled orders/payments/events as a transactional state machine with integer money and CHECK constraints; wrote pytest coverage for idempotency, signatures and refund limits.",
+        "Containerised with Docker Compose and documented a one-command demo — includes mock merchant receiver proving exactly-once webhook handling."
+      ],
+      "interview": [
+        { "q": "How do you stop a client retry from charging twice?", "a": "Require an Idempotency-Key, store it under a unique index, and on conflict return the original payment instead of creating a new one." },
+        { "q": "Why can webhooks arrive more than once and how do you handle it?", "a": "Networks retry on timeouts and senders retry on non-2xx. Receivers dedupe on event_id with a unique insert and acknowledge duplicates with 200." },
+        { "q": "How do you verify a webhook is really from you?", "a": "HMAC-SHA256 over the raw body with a shared secret, compared using a constant-time function; never trust a re-serialised JSON." },
+        { "q": "How do you represent money in the database?", "a": "Integer minor units (paise) plus CHECK constraints; floats round incorrectly and break reconciliation." },
+        { "q": "Walk me through a refund edge case you handled.", "a": "Partial refunds must sum to at most the captured amount — enforced in a single conditional UPDATE so concurrent refunds cannot overshoot." }
+      ]
+    }
+  },
+  "p02": {
+    "status": "Unverified",
+    "title": "UPI Transaction Dashboard",
+    "difficulty": "Medium",
+    "role": "FinTech Engineering",
+    "tech": ["SQL", "Power BI", "Excel"],
+    "estimatedTime": "2 weeks part-time",
+    "prerequisites": ["SQL: GROUP BY, CTEs, window functions basics", "Excel: pivot tables, SUMIFS", "No coding required"],
+    "summary": "You will generate 100k synthetic UPI transactions, model them in SQL, and publish an executive dashboard that shows success/failure rates, peak hours, merchant-wise revenue and failure reasons — the analyst workflow banks and fintechs run every day.",
+    "info": {
+      "whatItIs": "A dashboard that turns a raw UPI transaction table into decisions: how much money moved, what failed, when traffic peaks, and which merchants drive volume. Real-life example: when your payment app shows '99.2% success rate today' or a merchant sees settlement reports, that number comes from exactly this kind of SQL + BI pipeline.",
+      "problem": "Payment operations teams drowning in CSV exports cannot spot failure spikes or bad hours until customers complain. Why it matters: UPI outages cost trust, and an analyst who can quantify failure rates, isolate error codes and time windows gets hired fast — this project proves that skill on a realistic 100k-row dataset.",
+      "flow": [
+        ["User", "Pays a merchant with UPI; each attempt lands as a row: amount, status, error code, timestamp."],
+        ["Frontend", "Power BI report pages: KPI cards, hourly trend, merchant table, failure breakdown."],
+        ["API", "SQL views layer: cleaned transactions → daily aggregates → failure-reason aggregates (your 'API' here is the semantic layer)."],
+        ["Database", "Star schema in SQL/SQLite/Postgres: fact_transactions dim_time dim_merchant dim_payment_app."]
+      ],
+      "features": {
+        "must": ["Synthetic 100k-row dataset with realistic error codes", "Star schema + documented SQL views", "KPI cards: volume, value, success %, failure %", "Hourly and daily trend charts", "Failure-reason Pareto chart", "Merchant leaderboard with drill-down"],
+        "good": ["Week-over-week comparison measure", "Anomaly flag for hours where failure % > threshold", "Excel version of the same KPIs for non-Power-BI reviewers", "Data dictionary page in the report"]
+      },
+      "concepts": [
+        { "t": "Star schema", "d": "One big fact table surrounded by small dimension tables so filters stay simple. Example: fact_transactions joins dim_merchant on merchant_id for 'failures by merchant'." },
+        { "t": "Success rate", "d": "Successful attempts ÷ total attempts for a period — never computed on amount. Example: 9,850 successes / 10,000 attempts = 98.5%." },
+        { "t": "Pareto chart", "d": "Bars sorted descending with a cumulative line — shows which few error codes cause most failures. Example: 'INSUFFICIENT_FUNDS' and 'PAYMENT_LIMIT' cover 80% of failures." },
+        { "t": "Date table", "d": "A continuous calendar dimension that lets DAX/SQL aggregate by hour, day, weekday without gaps. Example: every hour from 2026-01-01 to 2026-03-31 exists even with zero transactions." },
+        { "t": "Synthetic data", "d": "Generated rows that mimic production distributions but contain no real customer info. Example: 70% success, failures weighted toward night-time limits." }
+      ],
+      "stack": [
+        { "t": "SQL", "d": "All aggregation, cleaning and star-schema modelling happen in SQL — the single skill every fintech analyst JD lists." },
+        { "t": "Power BI", "d": "Industry-standard BI tool: DAX measures, drill-through pages and published reports are what you will demo in interviews." },
+        { "t": "Excel", "d": "Quick sanity checks and a shareable fallback — pivots that mirror the SQL numbers prove your figures are right." }
+      ],
+      "data": [
+        { "table": "fact_transactions", "fields": "txn_id, ts, merchant_id, app_id, amount, status, error_code", "sample": "txn_id=T90021, ts=2026-02-14 20:47:00, merchant_id=M042, app_id=APP_GPAY, amount=1299, status=FAIL, error_code=PAYMENT_LIMIT (sample data)" },
+        { "table": "dim_merchant", "fields": "merchant_id, name, category, city", "sample": "M042, 'Kirana Corner', Groceries, Thane (sample data)" },
+        { "table": "dim_time", "fields": "ts, hour, date, weekday, is_peak", "sample": "2026-02-14 20:00, hour=20, weekday=Saturday, is_peak=TRUE (sample data)" }
+      ],
+      "output": "A .pbix report with four pages (Overview, Trends, Merchants, Failures), a SQL script that rebuilds the schema and loads the CSV, and an Excel twin of the KPI page. README explains every measure and shows screenshots.",
+      "challenges": [
+        { "p": "Power BI time intelligence breaks if the date table has gaps or is not marked as a date table.", "a": "Generate a continuous dim_time, mark it as the model's date table, and relate facts to it." },
+        { "p": "Success rate looks wrong when computed on amount instead of attempts.", "a": "Define DAX measures with DIVIDE(COUNTIFS(status='SUCCESS'), COUNTROWS(fact)) and document them." },
+        { "p": "100k rows with unrealistic distributions make charts meaningless.", "a": "Script the generator with weighted error codes and hour-based volume curves before visualising." }
+      ],
+      "career": {
+        "role": "Data Analyst / FinTech Analyst",
+        "skills": ["SQL aggregation & CTEs", "Star-schema modelling", "DAX measures & BI storytelling"],
+        "pitch": "I built a UPI analytics pipeline: 100k synthetic transactions modelled as a star schema, SQL views for hourly and merchant KPIs, and a Power BI report whose failure-Pareto page pinpoints the two error codes behind 80% of failures."
+      }
+    },
+    "roadmap": [
+      { "title": "Generate the 100k synthetic dataset", "goal": "A CSV of realistic UPI rows you fully understand.", "what": "Write a Python script (or Excel fill-series + formulas) producing 100,000 rows: timestamps spread over 90 days with evening peaks, 12 merchants, 4 UPI apps, statuses weighted ~97% SUCCESS, failure codes weighted realistically. Label the file upi_transactions_sample.csv.", "code": { "lang": "python", "snippet": "import pandas as pd, numpy as np\nrng = np.random.default_rng(7)\nn = 100_000\nhours = rng.choice(range(24), n, p=peak_weights())  # evening peak\nts = pd.to_datetime('2026-01-01') + pd.to_timedelta(hours, 'h') + pd.to_timedelta(rng.integers(0,3600,n), 's')\nstatus = rng.choice(['SUCCESS','FAIL'], n, p=[0.97,0.03])" }, "doneWhen": "CSV has 100k rows; SUCCESS share ≈97%; failures cluster at night in your spot checks.", "mistake": "Uniform random hours — real UPI traffic peaks at 12–2pm and 7–10pm; weight them.", "stuck": { "errors": ["All timestamps identical → you reused one datetime object.", "Failure % far from 97 → p array misordered."], "hints": ["Seed the RNG for reproducibility.", "Validate with SELECT status, COUNT(*) GROUP BY status."], "topics": ["Synthetic data generation", "Distribution weighting"] } },
+      { "title": "Star schema in SQL", "goal": "fact_transactions + 3 dimensions with clean joins.", "what": "Create dim_merchant, dim_app, dim_time and fact_transactions. Load the CSV, add indexes on fact.ts and fact.merchant_id, and a view v_txn_clean that formats amounts and normalises error codes.", "code": { "lang": "sql", "snippet": "CREATE TABLE fact_transactions (\n  txn_id BIGINT PRIMARY KEY, ts TIMESTAMP NOT NULL,\n  merchant_id INT REFERENCES dim_merchant, app_id INT REFERENCES dim_app,\n  amount NUMERIC(10,2), status TEXT CHECK (status IN ('SUCCESS','FAIL')),\n  error_code TEXT);\nCREATE INDEX idx_txn_ts ON fact_transactions(ts);" }, "doneWhen": "SELECT COUNT(*) = 100000 and a JOIN to dim_merchant returns merchant names.", "mistake": "Storing merchant name in the fact table — denormalising kills update safety and filters.", "stuck": { "errors": ["JOIN returns 0 rows → id types mismatch (TEXT vs INT).", "Duplicate dim rows → load dimensions with INSERT ... ON CONFLICT."], "hints": ["Surrogate keys for dimensions.", "Keep error_code NULL for successes."], "topics": ["Dimensional modelling", "Referential integrity"] } },
+      { "title": "Core SQL views for KPIs", "goal": "Reusable views for daily, hourly and failure aggregates.", "what": "Write v_daily (attempts, successes, value, success_rate), v_hourly, and v_failures_by_code with a cumulative percentage ordered descending.", "code": { "lang": "sql", "snippet": "CREATE VIEW v_daily AS\nSELECT date_trunc('day', ts) AS d,\n       COUNT(*) AS attempts,\n       COUNT(*) FILTER (WHERE status='SUCCESS') AS successes,\n       ROUND(100.0*COUNT(*) FILTER (WHERE status='SUCCESS')/COUNT(*),2) AS success_rate\nFROM fact_transactions GROUP BY 1;\n\nCREATE VIEW v_failures_by_code AS\nSELECT error_code, COUNT(*) AS fails,\n       ROUND(100.0*COUNT(*)/SUM(COUNT(*)) OVER (),2) AS pct\nFROM fact_transactions WHERE status='FAIL' GROUP BY 1\nORDER BY fails DESC;" }, "doneWhen": "Daily success rate and failure Pareto query return correct numbers that match an Excel spot check.", "mistake": "Dividing by zero on days with no rows — use NULLIF or FILTER with a guard.", "stuck": { "errors": ["Success rate shows NULL → no successes that day; handle with COALESCE.", "Percentages don't sum to 100 → rounding; keep2 decimals and note it."], "hints": ["Cross-check one day in Excel with COUNTIFS.", "Put units in view column names (_pct, _rate)."], "topics": ["SQL window functions", "FILTER clause"] } },
+      { "title": "Power BI data model", "goal": "Imported model with marked date table and relationships.", "what": "Get data from the CSV/SQL, mark dim_time as the date table, set relationships (fact→each dim, single direction), hide key columns, and define measure table with [Attempts], [SuccessRate], [TotalValue], [FailureRate].", "code": { "lang": "DAX", "snippet": "Attempts := COUNTROWS(fact_transactions)\nSuccessRate := DIVIDE([Attempts SUCCESS], [Attempts])\nAttempts SUCCESS := CALCULATE([Attempts], fact_transactions[status]=\"SUCCESS\")\nTotalValue := SUM(fact_transactions[amount])" }, "doneWhen": "Card visuals using measures match SQL view numbers exactly.", "mistake": "Implicit measures (auto SUM) everywhere — define explicit DAX measures so numbers are reusable and auditable.", "stuck": { "errors": ["Measures ignore date filter → relationship direction wrong.", "SuccessRate shows as1 or 0 → it's a ratio, use DIVIDE not division of measures."], "hints": ["Turn off auto date/time in options if you import your own date table.", "Format measures: % with 2 decimals."], "topics": ["DAX fundamentals", "Star schema relationships"] } },
+      { "title": "Overview page: KPI cards + trend", "goal": "Executive page readable in5 seconds.", "what": "Build page 1: four KPI cards (Total txns, Total value, Success %, Fail %), a line chart of daily attempts with success-rate on secondary axis, and slicers for date range, merchant and app.", "code": { "lang": "text", "snippet": "Page: Overview\n├─ Cards: Attempts | Value | SuccessRate | FailureRate\n├─ Line: daily attempts + success rate (secondary axis)\n└─ Slicers: Date, Merchant, UPI App" }, "doneWhen": "Slicing to one merchant updates all cards consistently with SQL.", "mistake": "Card of COUNT(txn_id) with blanks — count the key column you know is never null.", "stuck": { "errors": ["Cards show blank after slicer → measure context broken; check relationship filters.", "Value card format ugly → format measure as ₹ whole numbers with K/M suffix."], "hints": ["Put slicers on a page with sync across pages.", "Use bookmarks for 'reset filters'."], "topics": ["Report layout", "Filter context"] } },
+      { "title": "Trends + Merchants + Failures pages", "goal": "Three drill pages that answer operational questions.", "what": "Page 2 Trends: hourly heatmap (hour × weekday) of attempts and failure %. Page 3 Merchants: bar leaderboard of value, table with success rate per merchant, drill-through from bar to merchant detail. Page 4 Failures: Pareto (bar + cumulative line) of error codes, plus a table of top hours with failure spikes.", "code": { "lang": "DAX", "snippet": "FailureRate := DIVIDE(CALCULATE([Attempts], fact[status]=\"FAIL\"), [Attempts])\nPeakFlag := [FailureRate] > 0.05   // sample threshold, tune to your data" }, "doneWhen": "Pareto cumulative line reaches ~100% and the top two codes are visible at a glance.", "mistake": "Sorting bars by name instead of value — set sort by measure so Pareto is actually descending.", "stuck": { "errors": ["Cumulative line flat → measure missing ALL() context; use running total pattern.", "Heatmap has grey gaps → weekend hours missing from dim_time."], "hints": ["Drill-through keeps the consumer on one report.", "Annotate the Pareto page with what an operator should do."], "topics": ["Drill-through", "Running totals"] } },
+      { "title": "Excel twin + data dictionary", "goal": "Trust numbers: an Excel copy and documented definitions.", "what": "Build pivots in Excel that reproduce Attempts, SuccessRate and failure Pareto from the same CSV. Add a Data Dictionary sheet: every column, every measure with its formula, and a note that all rows are sample data.", "code": { "lang": "text", "snippet": "Excel:\n- Sheet data (100k rows) → Pivot: rows=date, values=COUNT(status), % of total\n- Sheet measures: =COUNTIFS(status,\"SUCCESS\")/COUNTA(status)\n- Sheet dictionary: column | type | meaning | source" }, "doneWhen": "Excel SuccessRate matches Power BI to 2 decimal places.", "mistake": "Excel COUNTIF on100k rows every recalc is slow — use Power Pivot or pre-aggregated helper columns.", "stuck": { "errors": ["Mismatch vs Power BI → one counts blank rows; filter them.", "Pivot shows Grand total wrong → value field setting 'Distinct count'."], "hints": ["Screenshot both side-by-side for the README.", "Label sample data everywhere."], "topics": ["Pivot tables", "Measure reconciliation"] } },
+      { "title": "Publish, README and demo script", "goal": "A shareable report and a story an interviewer can follow.", "what": "Export PDF of each page, write README: problem, schema diagram, 5 key SQL snippets, measure definitions, screenshots, and a30-second walkthrough script. Optional: publish to Power BI service and share the link.", "code": { "lang": "bash", "snippet": "# from repo root\npsql -f sql/01_schema.sql -f sql/02_load.sql -f sql/03_views.sql\n# open upi_dashboard.pbix → Export → PDF for README images" }, "doneWhen": "A reviewer clones the repo, runs SQL, opens the .pbix and sees the same numbers as your README.", "mistake": "No seed/repro steps — always include the exact commands that rebuild the dataset.", "stuck": { "errors": [".pbix won't open for reviewer → they need Power BI Desktop (free) — say so in README.", "Numbers changed after regenerating data → you forgot to seed the generator."], "hints": ["Commit the generator, not just the CSV.", "Keep the report under 4 pages for clarity."], "topics": ["Report publishing", "Reproducibility"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "SQL (SQLite browser or Postgres), Power BI Desktop (free, Windows), Excel or LibreOffice Calc, Python optional for the data generator." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd upi-dashboard\npython generate_data.py --rows 100000 --seed 7   # writes data/upi_transactions_sample.csv\nsqlite3 data/upi.db < sql/01_schema.sql\nsqlite3 data/upi.db < sql/02_load.sql\n# open upi_dashboard.pbix in Power BI Desktop" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "upi-dashboard/\n├── data/\n│   ├── upi_transactions_sample.csv   # 100k rows (sample data)\n│   └── upi.db\n├── generate_data.py\n├── sql/\n│   ├── 01_schema.sql\n│   ├── 02_load.sql\n│   └── 03_views.sql\n├── excel/upi_kpi_twin.xlsx\n├── upi_dashboard.pbix\n├── docs/screenshots/\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Star schema", "p": "Fact table holds transactions; dimensions hold merchant, app and time attributes. Amounts are numeric(10,2); status is constrained." },
+        { "code": { "lang": "sql", "snippet": "CREATE TABLE dim_merchant (merchant_id INT PRIMARY KEY, name TEXT, category TEXT, city TEXT);\nCREATE TABLE dim_time (ts TIMESTAMP PRIMARY KEY, hour INT, date DATE, weekday TEXT, is_peak BOOLEAN);\nCREATE TABLE fact_transactions (\n  txn_id BIGINT PRIMARY KEY, ts TIMESTAMP REFERENCES dim_time,\n  merchant_id INT REFERENCES dim_merchant, app_id INT,\n  amount NUMERIC(10,2), status TEXT, error_code TEXT);\n-- all rows are sample data" } }
+      ],
+      "errors": [
+        { "h": "Date slicer shows no data", "p": "Symptom: cards blank after adding a date range. Fix: mark dim_time as the date table and relate fact.ts → dim_time.ts with single-direction filter." },
+        { "h": "Success rate differs between SQL and Power BI", "p": "Symptom:0.3% mismatch. Fix: one side counts rows with blank error_code as failures — define success strictly as status='SUCCESS' in both." },
+        { "h": "Pareto line does not rise to 100%", "p": "Symptom: cumulative ends at 70%. Fix: cumulative measure must include ALL selected error codes: CALCULATE([Fails], FILTER(ALL(dim), rank<=current)) pattern." },
+        { "h": "Report refresh is slow", "p": "Symptom: >2 minutes. Fix: import only needed columns, disable auto date/time, use Import mode (not DirectQuery) for this dataset size." }
+      ],
+      "testing": [
+        "Row count in SQL = row count in Power BI = 100,000",
+        "SuccessRate card equals SELECT from v_daily for the same day",
+        "Failure Pareto top-2 codes match manual COUNT GROUP BY",
+        "Merchant drill-through shows only that merchant's rows",
+        "Excel pivot reproduces one KPI exactly",
+        "Slicer reset restores all KPIs (bookmark works)"
+      ],
+      "deploy": [
+        { "h": "Share the report", "p": "Publish to the Power BI service (free developer workspace) and share the read-only link, or commit the .pbix + PDF exports for reviewers without Power BI." },
+        { "code": { "lang": "text", "snippet": "Power BI Desktop → Home → Publish → choose workspace\nShare → 'Specific people' view link\n\nGitHub:\ngit add . && git commit -m \"Add UPI dashboard report\"\ngit push" } },
+        { "h": "README essentials", "p": "Screenshots of 4 pages, schema diagram, measure formulas, and a line stating the dataset is synthetic sample data." }
+      ],
+      "resume": [
+        "Modelled 100k synthetic UPI transactions into a star schema (fact + merchant/app/time dims) with indexed SQL views for daily, hourly and failure KPIs.",
+        "Built a 4-page Power BI report — KPI cards, hour×weekday heatmap, merchant drill-through and a failure Pareto that isolates the two error codes behind ~80% of failures.",
+        "Reconciled DAX measures against SQL and an Excel twin to 2 decimals; documented every measure and published a data dictionary."
+      ],
+      "interview": [
+        { "q": "How do you compute success rate correctly?", "a": "Successful attempts divided by total attempts — never on amount — using DIVIDE to avoid divide-by-zero, computed per period in SQL/DAX." },
+        { "q": "Why a star schema instead of one flat table?", "a": "Small dimensions keep filters simple and reusable; the fact table stays numeric and fast, and drill-downs become joins rather than string matching." },
+        { "q": "What does the Pareto chart tell a payments business?", "a": "A few error codes cause most failures — fixing the top two (limits, insufficient funds UX) recovers the majority of failed volume." },
+        { "q": "How do you make the numbers trustworthy?", "a": "Reconcile each DAX measure against an independent SQL query and an Excel pivot on the same CSV, and document definitions in a data dictionary." },
+        { "q": "How would you detect a failure spike in production?", "a": "Hourly FailureRate measure with a threshold flag and alerting on the aggregate view — here it's a visual anomaly flag on the Trends page." }
+      ]
+    }
+  },
+  "p03": {
+    "status": "Unverified",
+    "title": "Credit Risk Scoring API",
+    "difficulty": "Hard",
+    "role": "FinTech Engineering",
+    "tech": ["Python", "Scikit-learn", "REST APIs", "Git"],
+    "estimatedTime": "3–4 weeks part-time",
+    "prerequisites": ["Python (pandas basics)", "Statistics: mean, correlation, train/test split", "HTTP status codes"],
+    "summary": "Train a model that scores loan applicants for default risk, then expose it as a versioned REST API with input validation, tests and model metadata — the end-to-end path from notebook to deployable ML microservice.",
+    "info": {
+      "whatItIs": "A service that takes applicant details (income, loan amount, credit history) and returns a risk score plus a decision band (approve / review / decline). Real-life example: when a bank instantly says 'pre-approved for ₹5 lakh', a model like this ranked your application against thousands of past borrowers.",
+      "problem": "Lenders lose money on defaults and lose good customers to slow manual underwriting. Who faces it: credit teams at banks, NBFCs and lending startups. Why it matters: a calibrated, tested score cuts default losses while automating decisions — and regulators require explainable, versioned models, which is exactly what this project demonstrates.",
+      "flow": [
+        ["User", "Submits an application form (income, loan, history) to the scoring endpoint."],
+        ["Frontend", "Any client — a loan form, Postman, or a batch job — sends JSON and renders the score and decision."],
+        ["API", "FastAPI validates fields against a schema, loads the active model version, computes probability and returns score, band, model_version."],
+        ["Database", "Application + score log table stores every decision for audit and later retraining (Postgres or SQLite)."]
+      ],
+      "features": {
+        "must": ["Cleaned training dataset with documented features", "Logistic regression (or gradient boosting) baseline with cross-validation", "Model card: metrics, thresholds, limitations", "POST /score endpoint with Pydantic validation", "Versioned model files + /models/{v} metadata endpoint", "Decision bands with configurable thresholds"],
+        "good": ["Explainability: top contributing features per prediction", "A/B threshold endpoint for risk appetite", "Batch scoring CSV endpoint", "Drift check script comparing new data vs training stats"]
+      },
+      "concepts": [
+        { "t": "Default prediction as classification", "d": "Label1 = applicant defaulted within observation window, 0 = repaid. Example: historical loans where repayment stopped >90 days past due become label 1." },
+        { "t": "Train/test (and cross-validation) split", "d": "Fit on one part, evaluate on unseen data to estimate real performance. Example: 80/20 split, then5-fold CV on the 80% for a stable AUC." },
+        { "t": "Precision vs recall at the decision cut", "d": "At your score threshold, precision = how many flagged actually default; recall = how many defaults you caught. Example: decline band at score < 400 trades recall for precision." },
+        { "t": "Class imbalance", "d": "Defaults are rare (~5–10%), so accuracy lies. Example: always predicting 'repay' gives 95% accuracy and zero business value — track ROC-AUC and recall instead." },
+        { "t": "Model versioning", "d": "Each saved artifact gets a version returned in responses so old decisions can be reproduced. Example: model_version=2026.02.lr_v3 in every /score response." }
+      ],
+      "stack": [
+        { "t": "Scikit-learn", "d": "Production-proven library for preprocessing pipelines (impute → scale → model) that serialize together." },
+        { "t": "FastAPI + Pydantic", "d": "Schema validation is non-negotiable for money decisions — Pydantic rejects malformed applicants before they touch the model." },
+        { "t": "REST API", "d": "Decouples the model from any frontend; a mobile app, a spreadsheet plugin or a batch job can all call the same endpoint." },
+        { "t": "Git", "d": "Model code, thresholds and metrics change together — commits give you the audit trail lenders require." }
+      ],
+      "data": [
+        { "table": "applicants (input schema)", "fields": "age, income_pa, loan_amount, tenure_months, credit_history_months, existing_emi, employment_type", "sample": "age=29, income_pa=840000, loan_amount=350000, tenure_months=36, existing_emi=8000 (sample data)" },
+        { "table": "score_logs", "fields": "id, applicant_ref, score, band, model_version, created_at, features_json", "sample": "id=9912, score=642, band=approve, model_version=2026.02.lr_v3 (sample data)" },
+        { "table": "training dataset (CSV)", "fields": "one row per historical loan with label_defaulted", "sample": "12,000 rows, 7.8% positive rate (sample data, generated)" }
+      ],
+      "output": "A repo with training pipeline, saved model artefacts, model card (metrics + thresholds + caveats), a FastAPI service returning {score, band, model_version, top_factors}, tests, and a README showing curl → JSON response.",
+      "challenges": [
+        { "p": "Leakage: features that secretly encode the label (e.g., 'days_overdue') inflate metrics.", "a": "Audit every column against the decision moment — only information available at application time is allowed." },
+        { "p": "Threshold choice is a business decision, not a metric.", "a": "Plot score distributions for defaulters vs repayers; pick bands where the curves separate, document the cost tradeoff." },
+        { "p": "Model and API drift apart in retraining cycles.", "a": "Version the artefact with a metadata JSON (features list, metrics) and have the API refuse to load mismatched schemas." }
+      ],
+      "career": {
+        "role": "ML Engineer / Risk Analytics",
+        "skills": ["End-to-end ML pipelines", "Model validation & calibration", "Serving ML via REST"],
+        "pitch": "I took a credit-risk model from training data to a versioned FastAPI service: leakage-audited features, cross-validated ROC-AUC, documented decision bands and Pydantic-validated scoring that logs every prediction for audit."
+      }
+    },
+    "roadmap": [
+      { "title": "Dataset + EDA with a leakage audit", "goal": "A cleaned CSV and a short EDA notebook that justifies each feature.", "what": "Generate or source a loan dataset (~10k rows, ~8% default rate — label it sample data). Plot target rate by income band, loan/income ratio and employment type. List every column and mark 'available at application time? yes/no'.", "code": { "lang": "python", "snippet": "import pandas as pd\n df = pd.read_csv('loans_sample.csv')\nprint(df['defaulted'].mean())          # ~0.08\n df['emi_to_income'] = df.existing_emi*12 / df.income_pa\n# leakage audit: drop anything known only AFTER default" }, "doneWhen": "EDA notebook shows class rate ~8% and a written leakage audit with dropped columns.", "mistake": "Keeping post-outcome columns (recovery amount, days past due) — they leak the label.", "stuck": { "errors": ["AUC 0.99 suspiciously perfect → leakage; re-check columns.", "Target rate 0% → label column mapping wrong."], "hints": ["Ask of each feature: would the loan officer know this at application time?", "Correlate features with the label; >0.9 is a red flag."], "topics": ["Data leakage", "EDA"] } },
+      { "title": "Preprocessing pipeline", "goal": "One sklearn Pipeline: impute → scale → encode → model.", "what": "Separate numeric and categorical columns; build ColumnTransformer with SimpleImputer(median) + StandardScaler for numeric and OneHotEncoder(handle_unknown='ignore') for categorical; wrap with the estimator.", "code": { "lang": "python", "snippet": "from sklearn.pipeline import Pipeline\nfrom sklearn.compose import ColumnTransformer\npre = ColumnTransformer([\n  ('num', Pipeline([('imp', SimpleImputer('median')), ('sc', StandardScaler())]), num_cols),\n  ('cat', OneHotEncoder(handle_unknown='ignore'), cat_cols)])\nmodel = Pipeline([('pre', pre), ('clf', LogisticRegression(max_iter=1000))])" }, "doneWhen": "Pipeline fits on train split without leaking test data (fit only on train).", "mistake": "Fitting the scaler on the whole dataset before splitting — statistics leak from test into train.", "stuck": { "errors": ["NaN in predictions → imputer missing a column.", "Unknown category error at serve time → handle_unknown='ignore'."], "hints": ["Keep column lists in one config module used by train and serve.", "Pipeline = single pickle = no skew."], "topics": ["ColumnTransformer", "Train-serving skew"] } },
+      { "title": "Train, cross-validate, choose thresholds", "goal": "Metrics you can defend and three decision bands.", "what": "5-fold CV on the training split reporting ROC-AUC, PR-AUC and recall@precision≥0.5. Plot score distributions by class; set approve ≥ 600, review 450–599, decline < 450 on your scaled score (or probability cut-offs).", "code": { "lang": "python", "snippet": "from sklearn.model_selection import cross_val_score\nauc = cross_val_score(model, X_tr, y_tr, cv=5, scoring='roc_auc').mean()\nmodel.fit(X_tr, y_tr)\nproba = model.predict_proba(X_te)[:,1]\nbands = pd.cut(proba, bins=[0,.15,.35,1], labels=['decline','review','approve'])" }, "doneWhen": "CV AUC stable (±0.02), threshold table documented with expected approval rate.", "mistake": "Picking thresholds on the training predictions — always choose on the held-out split.", "stuck": { "errors": ["AUC ~0.5 → features not predictive or target inverted.", "All predictions in one band → thresholds set on uncalibrated scale."], "hints": ["Try a GradientBoosting baseline for comparison.", "Log the approval-rate at each threshold in the model card."], "topics": ["Cross-validation", "Score calibration"] } },
+      { "title": "Model card + versioned artefacts", "goal": "A saved model with metadata that travels with it.", "what": "joblib-dump the pipeline to models/2026.02_lr_v3.joblib plus a metadata.json: feature list, metrics, thresholds, training date, data snapshot hash. Write MODEL_CARD.md (intended use, limitations, fairness caveats).", "code": { "lang": "python", "snippet": "import joblib, json, hashlib\njoblib.dump(model, 'models/2026.02_lr_v3.joblib')\nmeta = {'version':'2026.02_lr_v3','features':num_cols+cat_cols,\n        'metrics':{'roc_auc':round(auc,3)},'thresholds':{...}}\njson.dump(meta, open('models/2026.02_lr_v3.meta.json','w'))" }, "doneWhen": "Loading the joblib + meta in a fresh process reproduces identical predictions for a fixture row.", "mistake": "Saving the model without the preprocessing — serving raw features into a scaler that expects transformed ones.", "stuck": { "errors": ["joblib load fails on another machine → scikit-learn version mismatch; pin it.", "Predictions differ after reload → you refit before dump by mistake."], "hints": ["Commit metadata but not huge binaries if repo limits — attach as release asset.", "Include a golden fixture row + expected score in tests."], "topics": ["Model serialisation", "Model cards"] } },
+      { "title": "FastAPI scoring service", "goal": "POST /score validating input and returning score, band, version.", "what": "Pydantic Applicant model with constraints (age 18–75, income > 0, tenure 6–120). On startup load latest model + meta. Endpoint computes score (0–1000 scaled), band via stored thresholds, top3 contributing features (coefficients × value), and logs to score_logs.", "code": { "lang": "python", "snippet": "@app.post(\"/score\", response_model=ScoreResp)\ndef score(a: Applicant):\n    proba = MODEL.predict_proba([a.vector()])[0,1]\n    s = int(round(proba*1000))\n    return ScoreResp(score=s, band=band_for(s),\n                     model_version=META['version'],\n                     top_factors=top3(a, MODEL))" }, "doneWhen": "Valid JSON returns200 with all fields; a negative income returns 422 with field error.", "mistake": "Returning500 on validation errors — Pydantic should422 before the model runs.", "stuck": { "errors": ["422 on valid-looking input → type coercion (string vs number) in JSON body.", "Model not loaded → startup hook skipped; use lifespan or module-level load."], "hints": ["Expose /openapi.json as live documentation.", "Log every score request with model_version for audit."], "topics": ["API schema validation", "Lifespan events"] } },
+      { "title": "Versioning, metadata endpoint and batch mode", "goal": "Two model versions coexist; clients can pin one.", "what": "Keep models/{version} directory; /models lists versions with metrics; /score?model_version= uses a pinned one (default: active). Add POST /score/batch accepting a CSV of applicants returning scored rows.", "code": { "lang": "python", "snippet": "@app.get(\"/models\")\ndef list_models():\n    return [json.load(open(p)) for p in Path('models').glob('*.meta.json')]\n\n@app.post(\"/score/batch\")\ndef batch(file: UploadFile):\n    df = pd.read_csv(file.file)\n    return {'results': score_dataframe(df).to_dict('records')}" }, "doneWhen": "Scoring with ?model_version=old returns that version; batch of100 rows returns100 scores.", "mistake": "Silently falling back to the active model when a pinned version is missing — return 404 instead.", "stuck": { "errors": ["Batch endpoint times out on big files → chunk rows or stream results.", "Old model refuses new columns → schema check in metadata before load."], "hints": ["Keep feature order identical to metadata['features'].", "Deprecate versions explicitly in metadata."], "topics": ["Model registry patterns", "Batch inference"] } },
+      { "title": "Tests and audit logging", "goal": "pytest green: validation, determinism, band logic.", "what": "Tests: (1) fixture applicant → golden score ±0.5, (2) invalid payloads → 422, (3) thresholds map correctly at boundaries, (4) model_version present in every response, (5) duplicate request logging works. Add GitHub Actions running pytest on push.", "code": { "lang": "python", "snippet": "def test_golden_score():\n    r = client.post('/score', json=GOLDEN).json()\n    assert r['score'] == 642 and r['model_version']\n\ndef test_rejects_bad_income():\n    assert client.post('/score', json={**GOLDEN,'income_pa':-1}).status_code == 422" }, "doneWhen": "pytest passes locally and in CI on push.", "mistake": "Testing against the live active model without pinning the version — CI breaks when you retrain.", "stuck": { "errors": ["Golden score drifts → model retrained without updating the fixture; pin model version in tests.", "CI cannot find joblib → artifacts not committed or LFS pointer."], "hints": ["Separate unit tests (logic) from contract tests (endpoint).", "Cover the band boundaries exactly (599 vs 600)."], "topics": ["ML testing strategy", "CI for ML"] } },
+      { "title": "README, demo curl and deploy", "goal": "Reviewer runs it in one command and sees a scored response.", "what": "README: problem, architecture diagram, model card summary, curl examples, screenshot of /docs, limits (sample data, not for real lending). Containerise with a Dockerfile; deploy on any free container host.", "code": { "lang": "bash", "snippet": "docker build -t credit-score-api .\ndocker run -p 8000:8000 -v $PWD/models:/app/models credit-score-api\ncurl -X POST localhost:8000/score -H 'Content-Type: application/json' \\\n  -d '{\"age\":29,\"income_pa\":840000,\"loan_amount\":350000,\"tenure_months\":36,\"existing_emi\":8000,\"employment_type\":\"salaried\",\"credit_history_months\":48}'" }, "doneWhen": "Fresh clone → docker run → curl returns a score with model_version.", "mistake": "Claiming real-world accuracy on synthetic data — state clearly it's a learning project with sample data.", "stuck": { "errors": ["Container cannot find model → mount volume or COPY models in image.", "Curl 422 → missing required field; copy the example payload exactly."], "hints": ["Record a 60-second demo GIF.", "List known limitations honestly in MODEL_CARD.md."], "topics": ["Containerising ML services", "Technical documentation"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Python 3.10+, pip, git, and ~2 GB disk for scikit-learn and datasets." },
+        { "code": { "lang": "bash", "snippet": "git clone <your-repo> && cd credit-risk-api\npython -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt\npython scripts/generate_dataset.py --rows 12000 --seed 11   # sample data\npython scripts/train.py --out models/2026.02_lr_v3\nuvicorn app.main:app --reload   # docs at /docs" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "credit-risk-api/\n├── app/\n│   ├── main.py        # FastAPI endpoints\n│   ├── schema.py      # Pydantic Applicant / ScoreResp\n│   ├── scoring.py     # load model, bands, top factors\n│   └── logging_db.py  # score_logs writer\n├── scripts/\n│   ├── generate_dataset.py\n│   ├── train.py       # EDA output + pipeline + metrics\n│   └── evaluate.py\n├── models/\n│   ├── 2026.02_lr_v3.joblib\n│   └── 2026.02_lr_v3.meta.json\n├── tests/\n├── MODEL_CARD.md\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "Score log table", "p": "Every decision is auditable: inputs snapshot, score, band, model version, timestamp. Application details themselves stay with the caller." },
+        { "code": { "lang": "sql", "snippet": "CREATE TABLE score_logs (\n  id BIGSERIAL PRIMARY KEY,\n  applicant_ref TEXT,\n  score INT NOT NULL CHECK (score BETWEEN 0 AND 1000),\n  band TEXT NOT NULL CHECK (band IN ('approve','review','decline')),\n  model_version TEXT NOT NULL,\n  features_json JSONB,\n  created_at TIMESTAMPTZ DEFAULT now());\n-- values above are sample data" } }
+      ],
+      "errors": [
+        { "h": "422 on payload that 'looks fine'", "p": "Symptom: field-level errors. Fix: read the error JSON — Pydantic reports the exact field (e.g., tenure_months must be ≥6); fix types, not the endpoint." },
+        { "h": "Predictions change after retraining", "p": "Symptom: golden test fails. Fix: pin model_version in tests; retraining creates a NEW version, it never silently replaces the pinned one." },
+        { "h": "All applicants land in one band", "p": "Symptom: 100% approve. Fix: thresholds were set on a different scale (probability0–1 vs score0–1000) — recompute bands from the held-out score distribution." },
+        { "h": "Service works locally, fails in container", "p": "Symptom: model file not found. Fix: COPY models/ into the image or mount a volume; check WORKDIR paths." }
+      ],
+      "testing": [
+        "Golden applicant returns the expected score (±0.5)",
+        "Negative income / age 12 → 422 with clear field error",
+        "Boundary scores map to correct bands (449/450, 599/600)",
+        "Every response includes model_version",
+        "Batch endpoint returns one score per input row",
+        "pytest green in CI on every push"
+      ],
+      "deploy": [
+        { "h": "Container deploy", "p": "Dockerfile with pinned scikit-learn version, models copied in, env var for active version. Any container host (Render/Fly/Railway) works; set MODEL_VERSION and LOG_DB_URL." },
+        { "code": { "lang": "docker", "snippet": "FROM python:3.11-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY app/ app/ models/ models/\nEXPOSE 8000\nCMD [\"uvicorn\", \"app.main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]" } },
+        { "h": "README must include", "p": "curl example with response JSON, model card summary, metrics table, and an honest 'sample data / not for real lending' disclaimer." }
+      ],
+      "resume": [
+        "Trained a credit-default model (logistic regression pipeline: impute→scale→encode→classify) with 5-fold CV; documented ROC-AUC, class-imbalance handling and threshold bands in a model card.",
+        "Served the model via FastAPI with Pydantic validation, versioned artefacts (joblib + metadata JSON), pinned-version scoring and full audit logging of every prediction.",
+        "Added pytest contract tests (golden scores, band boundaries, 422 paths) running in GitHub Actions; containerised for one-command deploy."
+      ],
+      "interview": [
+        { "q": "How do you prevent data leakage in a credit model?", "a": "Audit every feature for availability at application time and fit preprocessing only on the training split — post-outcome columns like days-past-due are dropped." },
+        { "q": "Why not accuracy for an 8% default rate?", "a": "A trivial 'always repay' classifier scores 92% accuracy with zero recall on defaults; ROC-AUC and recall at a fixed precision are the honest metrics." },
+        { "q": "How do you version a model in production?", "a": "Artefact + metadata JSON with feature list and metrics, referenced by model_version in every API response, so past decisions remain reproducible." },
+        { "q": "Explain your decision bands.", "a": "Bands come from the held-out score distributions of defaulters vs repayers: approve where risk is clearly low, decline where clearly high, manual review in the overlap." },
+        { "q": "What breaks when input schema changes?", "a": "The loader validates incoming columns against metadata['features'] and refuses mismatched versions instead of predicting garbage." }
+      ]
+    }
+  },
+  "p04": {
+    "status": "Unverified",
+    "title": "Personal Finance Tracker",
+    "difficulty": "Easy",
+    "role": "FinTech Engineering",
+    "tech": ["JavaScript", "React", "LocalStorage"],
+    "estimatedTime": "1–2 weeks part-time",
+    "prerequisites": ["HTML/CSS basics", "JavaScript: arrays, objects, map/filter", "React components and useState"],
+    "summary": "A budgeting web app: add income and expenses with categories, see monthly totals and category trends, filter history, and export CSV — your first portfolio piece that runs with zero backend.",
+    "info": {
+      "whatItIs": "A single-page app where you log every rupee in and out, and it tells you where the money went: category pie, monthly trend, budget-vs-actual bars, CSV export. Real-life example: the 'expense summary' your bank SMS app fumbles — here you own the logic, and the numbers update the moment you add a transaction.",
+      "problem": "People lose track of small spends (auto-debits, UPI taps) and only realise at month end. Who faces it: students and first-jobbers managing stipends/salary. Why it matters: budgeting is the most relatable fintech use case — building it end-to-end proves you can model money flows, validate inputs and visualise data, all client-side.",
+      "flow": [
+        ["User", "Adds a transaction (amount, type, category, date, note) or imports a CSV."],
+        ["Frontend", "React form validates input, updates state, and re-renders summary cards, pie and trend charts."],
+        ["API", "No server — your 'API layer' is a JS module (storage.js) that reads/writes JSON to localStorage with versioning."],
+        ["Database", "localStorage key finance_txns_v1 holds an array of transaction objects as a JSON string."]
+      ],
+      "features": {
+        "must": ["Add/edit/delete income & expense", "Categories with colour coding", "Monthly summary: balance, income, expense", "Category breakdown chart", "Filter by month/type/category", "CSV export"],
+        "good": ["CSV import", "Budget per category with over-budget alert", "Recurring transaction template", "Dark theme + responsive layout", "Undo last delete"]
+      },
+      "concepts": [
+        { "t": "Single source of truth", "d": "One state array drives every view, so numbers can never disagree between cards and charts. Example: after deleting a transaction, summary and chart both recompute from the same array." },
+        { "t": "Derived state", "d": "Totals computed from transactions at render time instead of stored separately. Example: monthExpense = txns.filter(inMonth).reduce(sum of amount) — no stale counters." },
+        { "t": "localStorage persistence", "d": "Browser key-value store keeping JSON between sessions. Example: localStorage.setItem('finance_txns_v1', JSON.stringify(txns)) on every change." },
+        { "t": "Controlled form", "d": "React input whose value lives in state, enabling validation before commit. Example: amount must parse to >0 before the Add button enables." },
+        { "t": "CSV as universal export", "d": "Plain text rows with commas — opens in Excel/Sheets without any integration. Example: date,type,category,amount,note lines written via a Blob download." }
+      ],
+      "stack": [
+        { "t": "React", "d": "Component state and re-render make the UI track your transactions automatically — the core skill every frontend JD tests." },
+        { "t": "JavaScript", "d": "Array methods (filter/reduce/map) are exactly how you compute every summary — no framework magic needed." },
+        { "t": "LocalStorage", "d": "Zero backend, zero cost, works offline — keeps the project deployable on GitHub Pages in minutes." }
+      ],
+      "data": [
+        { "table": "transaction object", "fields": "id, type (income|expense), amount, category, date, note, createdAt", "sample": "{\"id\":\"t_88f2\",\"type\":\"expense\",\"amount\":240,\"category\":\"Food\",\"date\":\"2026-02-14\",\"note\":\"mess dinner\"} (sample data)" },
+        { "table": "budget object", "fields": "category, monthlyLimit", "sample": "{\"category\":\"Food\",\"monthlyLimit\":4000} (sample data)" },
+        { "table": "storage key", "fields": "finance_txns_v1 → JSON array", "sample": "[t_1, t_2, …] persisted as a string (sample data)" }
+      ],
+      "output": "A responsive app with add-form, transaction list, summary cards (balance/income/expense), category pie, monthly trend and CSV export — data survives refresh via localStorage; README has screenshots and a deploy link.",
+      "challenges": [
+        { "p": "Editing a transaction can silently change history (wrong month totals).", "a": "Treat date as immutable identity for grouping; validate edits through the same form rules as creation." },
+        { "p": "localStorage quota and JSON corruption.", "a": "Wrap reads in try/catch with a fallback to [], show a toast when quota is exceeded, and version the key (v1) for migrations." },
+        { "p": "Charts disagreeing with cards.", "a": "Compute both from one useMemo'd summary object — never store totals separately." }
+      ],
+      "career": {
+        "role": "Frontend / Junior Full-Stack",
+        "skills": ["React state modelling", "Form validation", "Client-side data visualisation"],
+        "pitch": "I built a personal finance tracker in React: validated transaction forms, derived monthly/category summaries from a single state array, charts and CSV export, persisted in localStorage — a complete CRUD data app with no backend."
+      }
+    },
+    "roadmap": [
+      { "title": "Scaffold React app and design state", "goal": "Vite React app running with an empty transactions array.", "what": "Create the app with Vite, set up a dark layout (header, main grid), and define the transaction shape (id, type, amount, category, date, note). Add sample seed data labelled as sample data.", "code": { "lang": "bash", "snippet": "npm create vite@latest finance-tracker -- --template cd finance-tracker && npm install && npm run dev\n\n# seed (sample data)\nconst seed = [{ id:'t1', type:'expense', amount:240, category:'Food', date:'2026-02-14', note:'mess dinner' }]" }, "doneWhen": "App renders with header and an empty state message; dev server hot-reloads.", "mistake": "Storing amount as a string — parse to Number at the input boundary, keep numbers in state.", "stuck": { "errors": ["Blank page → check console for import path typos (./ vs ../).", "npm create vite fails → use `npm create vite@latest` exactly."], "hints": ["Keep all state in App and pass props down.", "One folder per component from the start."], "topics": ["Vite scaffolding", "Component trees"] } },
+      { "title": "Add-transaction form with validation", "goal": "A controlled form that only commits valid rows.", "what": "Build form fields: type toggle (income/expense), amount (number >0), category select, date (default today), note. Disable submit until valid; on submit, generate id (crypto.randomUUID), prepend to state, reset form.", "code": { "lang": "javascript", "snippet": "const valid = amount > 0 && date && (type==='income' || category)\nfunction addTxn(e) {\n  e.preventDefault()\n  if (!valid) return\n  setTxns([{ id: crypto.randomUUID(), type, amount: Number(amount), category, date, note }, ...txns])\n  setAmount(''); setNote('')\n}" }, "doneWhen": "Adding a row prepends it to the list; empty/zero amount cannot be submitted.", "mistake": "Letting e.type='number' produce '' or '1e5' — Number.isFinite check before commit.", "stuck": { "errors": ["Form submits and refreshes page → missing e.preventDefault().", "Amount becomes NaN → parse with Number() and validate isFinite."], "hints": ["Show inline error text, not alert().", "Date input type='date' gives yyyy-mm-dd for free."], "topics": ["Controlled components", "Form validation"] } },
+      { "title": "List, edit and delete with confirmation", "goal": "Full CRUD on the transaction list.", "what": "Render rows sorted by date desc with type colour (green income, rose expense). Add inline edit (turn row into form) and delete with a confirm step; keep an 'undo' of the last deleted row for10 seconds.", "code": { "lang": "javascript", "snippet": "const [lastDeleted, setLastDeleted] = useState(null)\nfunction remove(id) {\n  const idx = txns.findIndex(t => t.id === id)\n  setLastDeleted({ txn: txns[idx], idx })\n  setTxns(txns.filter(t => t.id !== id))\n}\n// undo: splice back at idx" }, "doneWhen": "Edit changes reflect everywhere; delete + undo restores the exact row.", "mistake": "Using array index as key — reordering breaks edits; use the id.", "stuck": { "errors": ["Edit updates wrong row → key/identity confusion; match by id.", "Undo restores at wrong position → keep the original index."], "hints": ["Confirm deletes with an inline 'Delete? Yes/No', not window.confirm.", "Disable delete while a row is being edited."], "topics": ["Immutable updates", "List keys"] } },
+      { "title": "Summary cards + category breakdown", "goal": "Derived totals and a pie chart from one computation.", "what": "useMemo computes {income, expense, balance} for the selected month and a category → sum map for expenses. Render three cards and a donut chart (recharts or pure SVG). Category legend shows amount + percent.", "code": { "lang": "javascript", "snippet": "const summary = useMemo(() => {\n  const inMonth = txns.filter(t => t.date.startsWith(month))\n  const income = inMonth.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0)\n  const expense = inMonth.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0)\n  return { income, expense, balance: income-expense }\n}, [txns, month])" }, "doneWhen": "Cards and pie agree exactly; switching month recomputes both together.", "mistake": "Keeping a separate 'total' state that can drift from the array — always derive.", "stuck": { "errors": ["Pie shows nothing → expense categories empty for that month.", "Balance negative → that's valid; show it in red, don't hide it."], "hints": ["Recharts PieChart or a small SVG donut — either is fine.", "Percent = category/expense*100, guard divide-by-zero."], "topics": ["useMemo", "Derived state"] } },
+      { "title": "Filters: month, type, category", "goal": "One filter state driving list + summary consistently.", "what": "Add a filter bar: month picker (yyyy-mm), type (all/income/expense), category dropdown. Apply filters in one place before both the list render and the summary memo so nothing disagrees.", "code": { "lang": "javascript", "snippet": "const filtered = txns.filter(t =>\n  (!month || t.date.startsWith(month)) &&\n  (type==='all' || t.type===type) &&\n  (!category || t.category===category))\n// list uses filtered; summary also derives from filtered" }, "doneWhen": "Combining filters narrows list AND updates cards/pie in one click; 'Clear' restores all.", "mistake": "Filtering the list but not the summary — numbers then contradict what the user sees.", "stuck": { "errors": ["Category dropdown empty → build options from txns via Set.", "Month filter shows nothing → dates stored as dd-mm-yyyy; standardise to yyyy-mm-dd."], "hints": ["Store filters in one object state.", "Show active-filter chips with an × to clear."], "topics": ["Filter composition", "Date formats"] } },
+      { "title": "Monthly trend chart", "goal": "A bar/line of income vs expense over last6 months.", "what": "Group transactions by month for the trailing6 months (generate the month list even if empty), compute income/expense per month, render grouped bars with a legend and axis labels.", "code": { "lang": "javascript", "snippet": "const months = lastNMonths(6)   // ['2025-09',…,'2026-02']\nconst trend = months.map(m => ({\n  month: m,\n  income: sum(txns, t => t.type==='income' && t.date.startsWith(m)),\n  expense: sum(txns, t => t.type==='expense' && t.date.startsWith(m))\n}))" }, "doneWhen": "Empty months render as zero bars (no gaps); totals per bar match summary for that month.", "mistake": "Only including months that have data — charts then misrepresent time; always build the full axis.", "stuck": { "errors": ["Bars missing → timezone shift in date parsing; slice the string, don't use new Date().", "Legend overlaps bars → set margin in chart options."], "hints": ["Derive months from a fixed anchor date for deterministic tests.", "Tooltip should show exact amounts."], "topics": ["Time bucketing", "Chart axes"] } },
+      { "title": "CSV export (and optional import)", "goal": "One-click CSV that Excel opens cleanly.", "what": "Build CSV text: header row date,type,category,amount,note then one line per filtered txn; escape quotes; trigger download via Blob + temporary <a download>. Optionally parse pasted CSV back into transactions.", "code": { "lang": "javascript", "snippet": "const rows = [['date','type','category','amount','note'],\n  ...filtered.map(t => [t.date,t.type,t.category,t.amount,(t.note||'').replaceAll('\"','\"\"')])]\nconst csv = rows.map(r => r.map(c => `\"${c}\"`).join(',')).join('\\n')\nconst url = URL.createObjectURL(new Blob([csv], { type:'text/csv' }))" }, "doneWhen": "Exported file opens in Excel with correct columns; note containing a comma doesn't break rows.", "mistake": "Not quoting fields — notes with commas shift columns. Quote everything, escape inner quotes.", "stuck": { "errors": ["File downloads as .txt → set Blob type and download attribute .csv.", "Import drops rows → header case mismatch; normalise column names."], "hints": ["Export what the filters show — users expect WYSIWYG.", "Label the file finance_2026-02.csv."], "topics": ["Blob downloads", "CSV escaping"] } },
+      { "title": "Persistence, polish and deploy", "goal": "Data survives refresh; app ships to a public URL.", "what": "Persist txns + budgets to localStorage (versioned key) inside a useEffect; wrap JSON.parse in try/catch. Add empty states, loading-free skeletons are unnecessary, keyboard-friendly form, responsive grid. Deploy with Vite build to GitHub Pages/Netlify; README with screenshots.", "code": { "lang": "javascript", "snippet": "const KEY = 'finance_txns_v1'\nconst [txns, setTxns] = useState(() => {\n  try { return JSON.parse(localStorage.getItem(KEY)) ?? seed } catch { return seed }\n})\nuseEffect(() => {\n  try { localStorage.setItem(KEY, JSON.stringify(txns)) }\n  catch (e) { setToast('Storage full — export CSV and delete old rows') }\n}, [txns])" }, "doneWhen": "Refresh keeps data; corrupting the key manually shows the fallback, not a white screen; live URL in README.", "mistake": "Writing on every keystroke — persist only when txns change, not on each form field update.", "stuck": { "errors": ["Data vanishes after refresh → you persisted in a local variable, not state effect.", "QuotaExceededError → localStorage ~5MB; show message and offer CSV export."], "hints": ["Bump the key version (v1→v2) when the shape changes.", "Add a 'Reset demo data' button in settings."], "topics": ["Persistence patterns", "Static site deployment"] } }
+    ],
+    "sections": {
+      "setup": [
+        { "h": "Prerequisites", "p": "Node.js 18+, a code editor, and a browser. No backend, no accounts." },
+        { "code": { "lang": "bash", "snippet": "npm create vite@latest finance-tracker -- --template\ncd finance-tracker && npm install\nnpm install recharts        # optional charts lib\nnpm run dev                 # http://localhost:5173" } }
+      ],
+      "folder": [
+        { "code": { "lang": "text", "snippet": "finance-tracker/\n├── src/\n│   ├── App.jsx            # state: txns, filters, month\n│   ├── components/\n│   │   ├── TxnForm.jsx    # add/edit form + validation\n│   │   ├── TxnList.jsx    # rows, edit, delete, undo\n│   │   ├── SummaryCards.jsx\n│   │   ├── CategoryPie.jsx\n│   │   ├── TrendChart.jsx\n│   │   └── FilterBar.jsx\n│   ├── storage.js         # localStorage read/write (versioned)\n│   ├── csv.js             # export/import helpers\n│   └── index.css\n├── index.html\n└── README.md" } }
+      ],
+      "database": [
+        { "h": "localStorage shape", "p": "Two versioned keys hold JSON. Sample data below is sample data — real users' numbers come only from their own entries." },
+        { "code": { "lang": "javascript", "snippet": "// key: finance_txns_v1\n[\n  { \"id\":\"t_88f2\", \"type\":\"expense\", \"amount\":240,\n    \"category\":\"Food\", \"date\":\"2026-02-14\", \"note\":\"mess dinner\" },\n  { \"id\":\"t_91aa\", \"type\":\"income\", \"amount\":15000,\n    \"category\":\"Salary\", \"date\":\"2026-02-01\", \"note\":\"stipend\" }\n]\n// key: finance_budgets_v1 → [{ \"category\":\"Food\", \"monthlyLimit\":4000 }]" } }
+      ],
+      "errors": [
+        { "h": "Refresh wipes the data", "p": "Symptom: list empties on reload. Fix: you likely kept txns in a component that unmounts — lift state to App and write to localStorage in an effect keyed on txns." },
+        { "h": "Amount shows NaN", "p": "Symptom: cards show NaN. Fix: validate Number.isFinite(amount) && amount>0 before adding; sanitise legacy rows on load." },
+        { "h": "Charts and cards show different totals", "p": "Symptom: pie sum ≠ expense card. Fix: both must consume the same filtered array from one useMemo — remove duplicated filter logic." },
+        { "h": "Storage quota exceeded", "p": "Symptom: QuotaExceededError after many rows/images. Fix: catch the write error, show a toast, suggest CSV export + delete of old rows; don't store images in localStorage." }
+      ],
+      "testing": [
+        "Add income + expense → balance card equals income − expense",
+        "Edit an amount → list, cards and pie all update",
+        "Delete then undo → row returns at original position with same values",
+        "Filter month+category → list and summary both narrow",
+        "CSV opens in Excel with matching numbers",
+        "Refresh page → all data intact",
+        "Corrupt finance_txns_v1 manually → app shows empty state, no crash"
+      ],
+      "deploy": [
+        { "h": "Static hosting", "p": "npm run build then drag the dist folder to Netlify Drop, or enable GitHub Pages with the vite base path set." },
+        { "code": { "lang": "bash", "snippet": "npm run build\nnpx vite preview            # test the production build locally\n# Netlify: drag & drop dist/ OR\nnpx gh-pages -d dist        # after: base:'./' in vite.config.js" } },
+        { "h": "README checklist", "p": "Feature list, 3 screenshots (form, charts, mobile), live link, 'data stays in your browser' privacy note, and run instructions." }
+      ],
+      "resume": [
+        "Built a React finance tracker with validated CRUD forms, derived monthly/category summaries from a single state array, filter composition and interactive charts — zero backend, zero dependencies on user data leaving the browser.",
+        "Implemented versioned localStorage persistence with corruption fallback and quota handling, plus WYSIWYG CSV export that survives Excel parsing (quoted fields, escaped notes).",
+        "Shipped as a static Vite build with responsive dark UI; documented storage schema and privacy behaviour in the README."
+      ],
+      "interview": [
+        { "q": "Why derive totals instead of storing them?", "a": "Stored counters drift after edits/deletes; deriving with useMemo from the source array guarantees cards, list and charts always agree." },
+        { "q": "How does data persist without a backend?", "a": "A versioned localStorage key written in an effect on every txns change, with try/catch fallback for quota and corruption." },
+        { "q": "How do you validate money inputs?", "a": "Parse once at the boundary, require Number.isFinite and >0, keep numbers (not strings) in state, and format for display only." },
+        { "q": "What breaks when the schema changes?", "a": "Old keys would fail JSON shape checks — bump the key version (v1→v2) and migrate or fall back to seed data." },
+        { "q": "How would you add multi-device sync later?", "a": "Swap storage.js for a REST/Firebase implementation behind the same interface — components wouldn't change." }
+      ]
+    }
+  }
+}
