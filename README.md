@@ -73,7 +73,7 @@ Account sign-in, private profile storage, public portfolios, admin content updat
 1. Create a Firebase project. Enable Email/Password and Google providers in Authentication.
 2. Create a Cloud Firestore database and Storage bucket.
 3. Copy `.env.example` to `.env` and set every `VITE_FIREBASE_*` value.
-4. Apply `firestore.rules` and `storage.rules`. In Firebase Console, open **Authentication → Settings → Authorized domains** and add `localhost` for local development and `lakshya-501.vercel.app` for production, plus any custom domain. Enter hostnames only—no `https://`, path, or wildcard.
+4. Apply `firestore.rules` and `storage.rules`. In Firebase Console, open **Authentication → Settings → Authorized domains** and add `localhost` for local development plus each exact production hostname (for example, your Vercel domain and any custom domain). Enter hostnames only—no `https://`, path, or wildcard.
 5. Set the Firebase custom claim `admin: true` on trusted administrators. Set `VITE_ADMIN_EMAILS` to the matching administrator email(s) to show the Admin UI; the email list is only a UI gate, while Firestore rules enforce writes.
 6. Deploy with those environment variables.
 
