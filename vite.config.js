@@ -15,6 +15,13 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: true,
+    proxy: {
+      '/__/auth': {
+        target: 'https://lakshya-6b286.firebaseapp.com',
+        changeOrigin: true,
+        secure: true,
+      },
+    },
     watch: { ignored: ['**/.npm/**', '**/.cache/**'] },
   },
 })

@@ -54,6 +54,12 @@ export async function signInGoogle() {
   return undefined // the browser is navigating to Google now
 }
 
+export async function getGoogleRedirectResult() {
+  if (!firebaseEnabled) throw authUnavailable()
+  const { fb, authSdk } = await getFirebase()
+  return authSdk.getRedirectResult(fb.auth)
+}
+
 export async function signInEmail(email, password, name, isSignup) {
   if (!firebaseEnabled) throw authUnavailable()
   const { fb, authSdk } = await getFirebase()
