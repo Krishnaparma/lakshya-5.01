@@ -1,22 +1,23 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar.jsx'
 import Footer from './components/Footer.jsx'
-import Onboarding from './components/Onboarding.jsx'
 import { useApp } from './store.jsx'
 import Home from './pages/Home.jsx'
-import Chatbot from './pages/Chatbot.jsx'
-import ProfileMatch from './pages/ProfileMatch.jsx'
-import Hackathons from './pages/Hackathons.jsx'
-import Projects from './pages/Projects.jsx'
-import Profile from './pages/Profile.jsx'
-import Resume from './pages/Resume.jsx'
-import Community from './pages/Community.jsx'
-import Discover from './pages/Discover.jsx'
-import Dashboard from './pages/Dashboard.jsx'
-import Admin from './pages/Admin.jsx'
-import Privacy from './pages/Privacy.jsx'
-import Login from './pages/Login.jsx'
+
+const Onboarding = lazy(() => import('./components/Onboarding.jsx'))
+const Chatbot = lazy(() => import('./pages/Chatbot.jsx'))
+const ProfileMatch = lazy(() => import('./pages/ProfileMatch.jsx'))
+const Hackathons = lazy(() => import('./pages/Hackathons.jsx'))
+const Projects = lazy(() => import('./pages/Projects.jsx'))
+const Profile = lazy(() => import('./pages/Profile.jsx'))
+const Resume = lazy(() => import('./pages/Resume.jsx'))
+const Community = lazy(() => import('./pages/Community.jsx'))
+const Discover = lazy(() => import('./pages/Discover.jsx'))
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'))
+const Admin = lazy(() => import('./pages/Admin.jsx'))
+const Privacy = lazy(() => import('./pages/Privacy.jsx'))
+const Login = lazy(() => import('./pages/Login.jsx'))
 
 function RequireAuth({ children }) {
   const { user, booted } = useApp()
@@ -34,20 +35,21 @@ function ScrollToTop() {
 }
 
 export default function App() {
-  const { booted } = useApp()
   return (
     <div className="flex min-h-screen flex-col">
       <ScrollToTop />
       <Navbar />
       <main className="flex-1">
-        {!booted ? (
-          <div className="grid min-h-[60vh] place-items-center text-slate-400">
-            <div className="flex flex-col items-center gap-3">
-              <div className="h-10 w-10 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-              Loading Lakshya AI…
+        <Suspense
+          fallback={
+            <div className="grid min-h-[60vh] place-items-center text-slate-400">
+              <div className="flex flex-col items-center gap-3">
+                <div className="h-10 w-10 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
+                Loading page…
+              </div>
             </div>
-          </div>
-        ) : (
+          }
+        >
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/chat" element={<Chatbot />} />
@@ -99,10 +101,12 @@ export default function App() {
             <Route path="/login" element={<Login />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        )}
+        </Suspense>
       </main>
       <Footer />
-      <Onboarding />
+      <Suspense fallback={null}>
+        <Onboarding />
+      </Suspense>
     </div>
   )
 }
