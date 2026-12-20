@@ -55,6 +55,8 @@ export default function Login() {
   const [roleChoice, setRoleChoice] = useState('student')
   const [roleTouched, setRoleTouched] = useState(false)
   const [googleConsent, setGoogleConsent] = useState(false)
+  const [redirectStatus, setRedirectStatus] = useState('idle')
+  const [redirectError, setRedirectError] = useState('')
   const redirectResultStarted = useRef(false)
 
   useEffect(() => {
@@ -67,6 +69,26 @@ export default function Login() {
     nav(effectiveRole === 'recruiter' ? '/dashboard' : '/profile')
     setNavigateAfterAuth(false)
   }, [user, booted, navigateAfterAuth, nav, roleChoice, roleTouched, state.profile.role, updateProfile])
+
+  useEffect(() => {
+    if (redirectStatus === 'idle' || redirectStatus === 'checking') return
+    if (user) {
+      setNavigateAfterAuth(true)
+      setRedirectStatus('idle')
+      return
+    }
+    if (!booted) return
+
+    if (redirectStatus === 'error') {
+      setError(redirectError)
+    } else if (redirectStatus === 'success') {
+      setError('Google returned successfully, but Firebase did not restore the signed-in session. Check Firebase Authentication settings and try again.')
+    } else {
+      const hostname = window.location.hostname
+      setError(`Google sign-in did not complete for "${hostname}". Add this hostname in Firebase Console → Authentication → Settings → Authorized domains, and confirm the Google provider is enabled.`)
+    }
+    setRedirectStatus('idle')
+  }, [redirectStatus, redirectError, user, booted])
 
   // Resolve OAuth immediately after redirect; private profile loading can finish later.
   useEffect(() => {
@@ -81,17 +103,19 @@ export default function Login() {
       sessionStorage.removeItem('cc_google_redirect')
     } catch { /* ignore */ }
 
+    setRedirectStatus('checking')
     backend.getGoogleRedirectResult()
       .then((result) => {
         if (result?.user) {
           setNavigateAfterAuth(true)
+          setRedirectStatus('success')
         } else {
-          const hostname = window.location.hostname
-          setError(`Google sign-in did not complete for "${hostname}". Add this hostname in Firebase Console → Authentication → Settings → Authorized domains, and confirm the Google provider is enabled.`)
+          setRedirectStatus('empty')
         }
       })
       .catch((err) => {
-        setError(friendlyError(err, 'Google sign-in failed after redirect'))
+        setRedirectError(friendlyError(err, 'Google sign-in failed after redirect'))
+        setRedirectStatus('error')
       })
   }, [])
 
