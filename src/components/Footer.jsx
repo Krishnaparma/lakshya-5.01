@@ -5,7 +5,8 @@ import { useLang } from '../i18n.jsx'
 import { Button } from './ui.jsx'
 
 export default function Footer() {
-  const { addFeedback, hackathons } = useApp()
+  const { addFeedback, hackathons, state } = useApp()
+  const isRecruiter = state.profile.role === 'recruiter'
   const { t } = useLang()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
@@ -38,9 +39,9 @@ export default function Footer() {
           <p className="mb-3 text-xs font-bold uppercase tracking-widest text-slate-500">Platform</p>
           <div className="flex flex-col gap-2 text-sm text-slate-400">
             <Link className="hover:text-brand-300" to="/chat">{t('nav.chat')}</Link>
-            <Link className="hover:text-brand-300" to="/projects">{t('nav.projects')}</Link>
+            {!isRecruiter && <Link className="hover:text-brand-300" to="/projects">{t('nav.projects')}</Link>}
             <Link className="hover:text-brand-300" to="/hackathons">{t('nav.hackathons')}</Link>
-            <Link className="hover:text-brand-300" to="/resume">{t('nav.resume')}</Link>
+            {!isRecruiter && <Link className="hover:text-brand-300" to="/resume">{t('nav.resume')}</Link>}
           </div>
         </div>
         <div>

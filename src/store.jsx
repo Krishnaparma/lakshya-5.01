@@ -25,8 +25,11 @@ const DEFAULT_PROFILE = {
   linkedin: '',
   phone: '',
   apaar: '', // optional APAAR / ABC ID; private account data only
-  isPublic: false,
+  isPublic: true, // new students join the directory by default; toggle off anytime
   avatar: '',
+  org: '', // recruiter: organisation name
+  position: '', // recruiter: designation
+  about: '', // recruiter: short about note
 }
 
 const DEFAULT_STATE = {
@@ -36,6 +39,8 @@ const DEFAULT_STATE = {
   feedback: [],
   verified: [],
   hackathonWins: [],
+  connectRequests: [], // students: pending recruiter connect requests
+  sentRequests: [], // recruiters: status of requests they sent
 }
 
 function initialState() {

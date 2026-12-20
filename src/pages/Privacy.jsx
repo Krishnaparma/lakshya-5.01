@@ -46,7 +46,7 @@ export default function Privacy() {
         <Card>
           <h2 className="font-bold text-white">5. Public portfolio choice</h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">
-            If you switch your profile to public, Lakshya AI publishes only the portfolio fields needed for the student directory: display name, headline, college, GitHub link, skills and project title, description, technologies and links. Account email, phone number, CGPA and APAAR / ABC ID are not included. Keep sensitive information out of public project descriptions and links. Set your profile to private to remove its directory entry.
+            If your profile is public (the default for new accounts), Lakshya AI publishes only the portfolio fields needed for the student directory and recruiter discovery: display name, headline, college, degree, branch, graduation year, CGPA, profile photo, GitHub link, skills and project title, description, technologies and links. Account email, phone number, learning goals and APAAR / ABC ID are never included — your email is shared with a recruiter only if you accept their connect request. Keep sensitive information out of public project descriptions and links. Set your profile to private to remove its directory entry.
           </p>
         </Card>
 

@@ -360,13 +360,14 @@ export default function Onboarding() {
   }, [playSound])
 
   useEffect(() => {
-    if (!booted || state.tutorialDone) {
-      if (state.tutorialDone) setVisible(false)
+    const skipTour = state.tutorialDone || state.profile.role === 'recruiter'
+    if (!booted || skipTour) {
+      if (skipTour) setVisible(false)
       return undefined
     }
     const timer = window.setTimeout(() => setVisible(true), 450)
     return () => window.clearTimeout(timer)
-  }, [booted, state.tutorialDone])
+  }, [booted, state.tutorialDone, state.profile.role])
 
   useEffect(() => {
     const media = window.matchMedia?.('(prefers-reduced-motion: reduce)')

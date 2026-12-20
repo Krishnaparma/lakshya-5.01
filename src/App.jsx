@@ -12,6 +12,8 @@ import Projects from './pages/Projects.jsx'
 import Profile from './pages/Profile.jsx'
 import Resume from './pages/Resume.jsx'
 import Community from './pages/Community.jsx'
+import Discover from './pages/Discover.jsx'
+import Dashboard from './pages/Dashboard.jsx'
 import Admin from './pages/Admin.jsx'
 import Privacy from './pages/Privacy.jsx'
 import Login from './pages/Login.jsx'
@@ -69,6 +71,22 @@ export default function App() {
               }
             />
             <Route path="/community" element={<Community />} />
+            <Route
+              path="/dashboard"
+              element={
+                <RequireAuth>
+                  <Dashboard />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/discover"
+              element={
+                <RequireAuth>
+                  <Discover />
+                </RequireAuth>
+              }
+            />
             <Route
               path="/admin"
               element={

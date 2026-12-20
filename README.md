@@ -73,7 +73,7 @@ Account sign-in, private profile storage, public portfolios, admin content updat
 1. Create a Firebase project. Enable Email/Password and Google providers in Authentication.
 2. Create a Cloud Firestore database and Storage bucket.
 3. Copy `.env.example` to `.env` and set every `VITE_FIREBASE_*` value.
-4. Apply `firestore.rules` and `storage.rules`; add authorized domains for Google sign-in.
+4. Apply `firestore.rules` and `storage.rules`. In Firebase Console, open **Authentication → Settings → Authorized domains** and add `localhost` for local development plus each exact production hostname (for example, your Vercel domain and any custom domain). Enter hostnames only—no `https://`, path, or wildcard.
 5. Set the Firebase custom claim `admin: true` on trusted administrators. Set `VITE_ADMIN_EMAILS` to the matching administrator email(s) to show the Admin UI; the email list is only a UI gate, while Firestore rules enforce writes.
 6. Deploy with those environment variables.
 
@@ -104,9 +104,5 @@ The current hackathon list is intentionally empty. Visitors should use the Teleg
 1. Push the project to a GitHub repository and import it into Vercel.
 2. Use build command `npm run build` and output directory `dist`.
 3. Add Firebase environment variables in Vercel if account services are needed. `vercel.json` routes app paths back to `index.html` for React Router.
-
-## Deploy to GitHub Pages
-
-The GitHub Actions workflow builds and deploys this app when changes are pushed to `main`. For the `lakshya-5.0` repository, it sets the Vite base path and copies `index.html` to `404.html` so React Router paths continue to load on refresh. In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. Account features need Firebase values added as repository Actions variables before building; without them, account services show the setup notice.
 
 A GitHub profile README template is in [`PROFILE_README.md`](PROFILE_README.md). Replace `[Your Name]` and copy the file into a GitHub profile repository if desired.

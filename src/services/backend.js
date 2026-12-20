@@ -41,9 +41,17 @@ export function onAuth(cb) {
 export async function signInGoogle() {
   if (!firebaseEnabled) throw authUnavailable()
   const { fb, authSdk } = await getFirebase()
-  const result = await authSdk.signInWithPopup(fb.auth, fb.googleProvider)
-  const user = result.user
-  return { uid: user.uid, name: user.displayName, email: user.email, photo: user.photoURL, provider: 'google' }
+  // Full-page OAuth redirect (LinkedIn-style): no popup is ever opened, so popup
+  // blockers can never break sign-in. Google shows its own consent/permission
+  // screen; the Login page lands the user back in the right area by role.
+  try {
+    sessionStorage.setItem('cc_google_redirect', '1')
+    await authSdk.signInWithRedirect(fb.auth, fb.googleProvider)
+  } catch (error) {
+    sessionStorage.removeItem('cc_google_redirect')
+    throw error
+  }
+  return undefined // the browser is navigating to Google now
 }
 
 export async function signInEmail(email, password, name, isSignup) {
@@ -95,8 +103,9 @@ async function syncPublicProfile(uid, state, firebase) {
     return
   }
 
-  // Publish only portfolio fields explicitly opted into; never include contact info,
-  // CGPA, account email, phone, or APAAR / ABC ID.
+  // Publish only portfolio fields explicitly opted into. Contact details (account
+  // email, phone), goals and APAAR / ABC ID are never included; education including
+  // CGPA is shared with the directory per the product's recruiter-discovery decision.
   const publicProjects = (state.projects || []).map((project) => ({
     id: project.id,
     title: project.title || '',
@@ -112,6 +121,11 @@ async function syncPublicProfile(uid, state, firebase) {
     name: state.profile.name || 'Lakshya AI student',
     headline: state.profile.headline || '',
     college: state.profile.college || '',
+    degree: state.profile.degree || '',
+    branch: state.profile.branch || '',
+    gradYear: state.profile.gradYear || '',
+    cgpa: state.profile.cgpa || '',
+    avatar: state.profile.avatar || '',
     github: state.profile.github || '',
     skills: Array.isArray(state.profile.skills) ? state.profile.skills : [],
     projects: publicProjects,
@@ -148,5 +162,47 @@ export async function loadPublicProfiles() {
   } catch (error) {
     console.warn('Could not load public student portfolios.', error)
     return []
+  }
+}
+
+/* ------------------------------- RECRUITER CONNECT ------------------------------- */
+
+/**
+ * Recruiter → student connect request. Writes the pending request into the
+ * student's private account document and records a pending row in the
+ * recruiter's own document so they can track status.
+ * Firestore rules must allow an authenticated user to update only the
+ * `connectRequests` key of another user's document (see deployment notes).
+ */
+export async function sendConnectRequest(studentUid, request, sentRow) {
+  if (!firebaseEnabled) throw authUnavailable()
+  const { fb, firestoreSdk } = await getFirebase()
+  await firestoreSdk.setDoc(
+    firestoreSdk.doc(fb.db, 'users', studentUid),
+    { connectRequests: firestoreSdk.arrayUnion(request) },
+    { merge: true },
+  )
+  await firestoreSdk.setDoc(
+    firestoreSdk.doc(fb.db, 'users', request.fromUid),
+    { sentRequests: firestoreSdk.arrayUnion(sentRow) },
+    { merge: true },
+  )
+}
+
+/** Student accepted/declined: update the status row in the recruiter's document. */
+export async function updateSentRequestState(recruiterUid, requestId, patch) {
+  if (!firebaseEnabled) return
+  try {
+    const { fb, firestoreSdk } = await getFirebase()
+    const ref = firestoreSdk.doc(fb.db, 'users', recruiterUid)
+    const snapshot = await firestoreSdk.getDoc(ref)
+    if (!snapshot.exists()) return
+    const data = snapshot.data() || {}
+    const sentRequests = (data.sentRequests || []).map((row) =>
+      row.id === requestId ? { ...row, ...patch } : row,
+    )
+    await firestoreSdk.setDoc(ref, { sentRequests }, { merge: true })
+  } catch (error) {
+    console.warn('Could not update connect request status.', error)
   }
 }

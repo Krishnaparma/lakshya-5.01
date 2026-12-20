@@ -92,3 +92,95 @@ body {
 .animate-float {
   animation: float-slow 5s ease-in-out infinite;
 }
+
+/* ---------- Light mode ----------
+   Theme is set early by the inline script in index.html (no flash):
+   <html data-theme="dark|light">. Tailwind v4 utilities reference
+   var(--color-*), so flipping the vars below restyles the whole site. */
+:root {
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* surfaces: dark slate → light slate */
+  --color-slate-950: #f4f7fc; /* page background */
+  --color-slate-900: #ffffff; /* cards */
+  --color-slate-800: #e9eef6; /* nested surfaces, inputs, hovers */
+  --color-slate-700: #d2dbe8; /* strong borders, toggle tracks */
+
+  /* muted text: too pale for white backgrounds */
+  --color-slate-400: #64748b;
+  --color-slate-300: #475569;
+  --color-slate-200: #334155;
+
+  /* white text → dark ink (buttons/colored bgs restored below) */
+  --color-white: #0f172a;
+
+  /* brand text accents (solid brand bgs stay purple) */
+  --color-brand-200: #3e33b8;
+  --color-brand-300: #4a3fe0;
+  --color-brand-400: #4a3fe0;
+
+  /* accent text shades → darker for contrast on light cards */
+  --color-emerald-100: #064e3b;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #b45309;
+  --color-rose-100: #881337;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-cyan-100: #164e63;
+  --color-cyan-200: #155e75;
+  --color-indigo-100: #312e81;
+  --color-indigo-200: #3730a3;
+  --color-indigo-300: #4338ca;
+  --color-violet-200: #5b21b6;
+}
+
+/* body copy: slate-100 var stays light (a surface colour elsewhere) */
+[data-theme='light'] body {
+  color: #1e293b;
+}
+
+/* text roles whose vars flipped to light for bg/border use — keep them dark */
+[data-theme='light'] .text-slate-100 { color: #1e293b; }
+[data-theme='light'] .text-slate-700 { color: #334155; }
+[data-theme='light'] .text-slate-800 { color: #1e293b; }
+[data-theme='light'] .text-slate-900 { color: #0f172a; }
+[data-theme='light'] .text-slate-950 { color: #020617; }
+[data-theme='light'] .text-cyan-300 { color: #0e7490; }
+[data-theme='light'] .text-cyan-400 { color: #0e7490; }
+
+/* borders/placeholders that must keep their original subtle look */
+[data-theme='light'] .border-slate-300 { border-color: #cbd5e1; }
+[data-theme='light'] ::placeholder { color: #8494a9; }
+
+/* keep white text on saturated solid/gradient backgrounds */
+[data-theme='light'] .text-white:is(
+  [class*='bg-brand-'], [class*='bg-emerald-'], [class*='bg-rose-'], [class*='bg-indigo-'],
+  [class*='bg-violet-'], [class*='bg-fuchsia-'], [class*='bg-cyan-'], [class*='bg-amber-'],
+  [class*='bg-sky-'], [class*='bg-blue-'], [class*='bg-purple-'], [class*='bg-teal-'],
+  [class*='bg-red-'], [class*='bg-green-'], [class*='bg-yellow-'], [class*='bg-orange-'],
+  [class*='bg-lime-'], [class*='bg-black'],
+  [class*='from-brand-'], [class*='from-emerald-'], [class*='from-rose-'], [class*='from-indigo-'],
+  [class*='from-violet-'], [class*='from-fuchsia-'], [class*='from-cyan-'], [class*='from-amber-'],
+  [class*='from-sky-'], [class*='from-blue-'], [class*='from-purple-'], [class*='from-teal-'],
+  [class*='from-red-'], [class*='from-green-'], [class*='from-yellow-'], [class*='from-orange-'],
+  [class*='from-lime-'],
+  [class*='via-brand-'], [class*='via-emerald-'], [class*='via-rose-'], [class*='via-indigo-'],
+  [class*='via-violet-'], [class*='via-fuchsia-'], [class*='via-cyan-'], [class*='via-amber-'],
+  [class*='via-sky-'], [class*='via-blue-'], [class*='via-purple-'], [class*='via-teal-'],
+  [class*='to-brand-'], [class*='to-emerald-'], [class*='to-rose-'], [class*='to-indigo-'],
+  [class*='to-violet-'], [class*='to-fuchsia-'], [class*='to-cyan-'], [class*='to-amber-'],
+  [class*='to-sky-'], [class*='to-blue-'], [class*='to-purple-'], [class*='to-teal-'],
+  [class*='to-red-'], [class*='to-green-'], [class*='to-yellow-'], [class*='to-orange-'],
+  [class*='to-lime-']
+) {
+  color: #ffffff;
+}

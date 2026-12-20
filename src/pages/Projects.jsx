@@ -1,5 +1,6 @@
 // Phase 6 (projects half): the 15-project library + user projects + review rubric.
 import { useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { useApp } from '../store.jsx'
 import { useLang } from '../i18n.jsx'
 import { Card, Pill, Button, SectionTitle, Empty, VerifiedBadge, LinkButton } from '../components/ui.jsx'
@@ -49,6 +50,9 @@ export default function Projects() {
       setSaving(false)
     }
   }
+
+  // The project library is a student workspace — recruiters land on their dashboard.
+  if (state.profile.role === 'recruiter') return <Navigate to="/dashboard" replace />
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">

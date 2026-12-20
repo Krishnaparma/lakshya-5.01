@@ -9,7 +9,11 @@ import { firebaseEnabled } from '../services/firebase.js'
 export default function Community() {
   const { state, user } = useApp()
   const { t } = useLang()
-  const [tab, setTab] = useState('explore')
+  const isRec = state.profile.role === 'recruiter'
+  const [tab, setTab] = useState(() => (state.profile.role === 'recruiter' ? 'activity' : 'explore'))
+  const sentRows = state.sentRequests || []
+  const pendingRows = sentRows.filter((r) => r.status === 'pending').length
+  const acceptedRows = sentRows.filter((r) => r.status === 'accepted').length
   const [profiles, setProfiles] = useState([])
   const [loadingProfiles, setLoadingProfiles] = useState(true)
   const [copied, setCopied] = useState(false)
@@ -39,18 +43,29 @@ export default function Community() {
     }
   }
 
-  const tabs = [
-    { id: 'progress', label: '📈 My progress' },
-    { id: 'explore', label: '🌐 Explore students' },
-    { id: 'share', label: '📣 Share achievements' },
-  ]
+  // Recruiters get hiring-focused tabs; students keep progress/achievements.
+  const tabs = isRec
+    ? [
+        { id: 'activity', label: '📊 My activity' },
+        { id: 'explore', label: '🌐 Explore students' },
+        { id: 'guide', label: '🧑‍💼 Recruiter guide' },
+      ]
+    : [
+        { id: 'progress', label: '📈 My progress' },
+        { id: 'explore', label: '🌐 Explore students' },
+        { id: 'share', label: '📣 Share achievements' },
+      ]
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <SectionTitle
         eyebrow="Community"
-        title="Grow together, in public or private"
-        sub="The directory shows only portfolios that students choose to share. Private contact details and APAAR / ABC ID are never included."
+        title={isRec ? 'Discover, connect, hire respectfully' : 'Grow together, in public or private'}
+        sub={
+          isRec
+            ? 'Your corner to track connect requests, browse student talent and hire with respect for their privacy.'
+            : 'The directory shows only portfolios that students choose to share. Private contact details and APAAR / ABC ID are never included.'
+        }
       />
 
       <div className="mb-6 flex flex-wrap gap-2">
@@ -154,6 +169,99 @@ export default function Community() {
             </div>
           )}
         </>
+      )}
+
+      {tab === 'activity' && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <h3 className="mb-1 font-bold text-white">Your hiring activity</h3>
+            <p className="text-sm text-slate-400">Live snapshot of your connect requests and the student directory.</p>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                [sentRows.length, '📤 Sent', 'text-brand-300'],
+                [pendingRows, '⏳ Pending', 'text-amber-300'],
+                [acceptedRows, '✅ Accepted', 'text-emerald-300'],
+                [profiles.length, '🎓 Students', 'text-cyan-300'],
+              ].map(([value, label, color]) => (
+                <div key={label} className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-center">
+                  <p className={`text-2xl font-extrabold ${color}`}>{value}</p>
+                  <p className="mt-0.5 text-[11px] uppercase tracking-wide text-slate-500">{label}</p>
+                </div>
+              ))}
+            </div>
+            <h3 className="mt-6 mb-3 font-bold text-white">How hiring works here</h3>
+            <ol className="space-y-2.5">
+              {[
+                ['🔍', 'Discover', 'Directory me college, CGPA, skills aur projects dekho — search & CGPA sort se shortlist.'],
+                ['🤝', 'Connect', 'Personal message ke saath request bhejo — aapka recruiter profile (name, org, position) saath jaata hai.'],
+                ['✅', 'Accept', 'Student khud decide karta hai — uske baad hi uska email aapke paas aata hai.'],
+                ['💼', 'Reach out', 'Email par professional baat karo — internship, hiring ya collaboration.'],
+              ].map(([icon, title, desc], i) => (
+                <li key={title} className="flex gap-3 rounded-xl border border-slate-800 bg-slate-950/50 px-3.5 py-3">
+                  <span className="text-lg">{icon}</span>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-200">{i + 1}. {title}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+
+          <div className="space-y-4">
+            <Card>
+              <h3 className="mb-3 font-bold text-white">Recruiter profile</h3>
+              <div className="space-y-1.5 text-sm text-slate-300">
+                <p>👤 {state.profile.name || 'Name not set'}</p>
+                <p>🏢 {state.profile.org || 'Organisation not set'}</p>
+                <p>💼 {state.profile.position || 'Position not set'}</p>
+              </div>
+              <LinkButton to="/profile" variant="secondary" className="mt-4 w-full">⚙️ Edit profile</LinkButton>
+            </Card>
+            <Card>
+              <h3 className="mb-2 font-bold text-white">Next step</h3>
+              <p className="text-sm text-slate-400">Directory browse karo aur apna pehla connect request bhejo.</p>
+              <LinkButton to="/discover" className="mt-4 w-full">🔍 Open Discover</LinkButton>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {tab === 'guide' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <h3 className="mb-3 font-bold text-white">🧑‍💼 Recruiter guide</h3>
+            <ul className="space-y-3">
+              {[
+                ['🎯', 'Pehle apna profile complete karo', 'Name, organisation aur position — incomplete requests students ignore kar dete hain.'],
+                ['✍️', 'Personal message likho', 'Sirf "hi" bhejne wali generic request ka response rate bahut kam hota hai.'],
+                ['🏅', 'Verified badge ko value do', 'Verified = project human review se pass hua — shortlist me pehle rakho.'],
+                ['🔎', 'Directory se pehle shortlist', 'College, CGPA, skills aur projects dikhte hain — filter karo, phir connect.'],
+                ['📩', 'Email sirf accept ke baad', 'Student Accept dabaye tabhi contact aata hai — uske hi baad outreach karo.'],
+                ['🙏', 'Data ka respect karo', 'Bulk copy/scraping na karein — har student apna data control karta hai.'],
+              ].map(([icon, title, desc]) => (
+                <li key={title} className="flex gap-3 rounded-xl border border-slate-800 bg-slate-950/50 px-3.5 py-3">
+                  <span className="text-lg">{icon}</span>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-200">{title}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <h3 className="mb-3 font-bold text-white">🛡️ What students control</h3>
+            <ul className="space-y-2.5 text-sm text-slate-300">
+              <li>✓ Profile kabhi bhi <strong className="text-emerald-300">public ⇄ private</strong> toggle kar sakte hain.</li>
+              <li>✓ <strong className="text-white">Email sirf tab</strong> milta hai jab wo Accept kare — pehle kabhi nahi.</li>
+              <li>✓ <strong className="text-white">Phone aur APAAR ID</strong> kabhi directory me nahi aate.</li>
+              <li>✓ College, degree aur <strong className="text-white">CGPA</strong> default me dikhte hain (naye accounts) — students ko apni mehnat yahin dikhani hoti hai.</li>
+              <li>✓ Connect request ka message sirf us student ko dikhta hai jise bheja gaya hai.</li>
+            </ul>
+            <LinkButton to="/privacy" variant="secondary" className="mt-4 w-full">Read full privacy policy</LinkButton>
+          </Card>
+        </div>
       )}
 
       {tab === 'share' && (
