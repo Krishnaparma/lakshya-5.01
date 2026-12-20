@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as backend from '../services/backend'
 import { firebaseEnabled } from '../services/firebase'
@@ -10,8 +10,6 @@ import { Button, Card, LinkButton } from '../components/ui.jsx'
 const FRIENDLY_AUTH_ERRORS = {
   'auth/operation-not-supported-in-this-environment':
     'Google sign-in is window me available nahi hai — site ko normal browser tab me khol kar try karein, ya email se sign in karein.',
-  'auth/operation-not-allowed':
-    'Google sign-in Firebase Authentication me enabled nahi hai — admin ko Firebase Console me Google provider enable karna hoga.',
   'auth/popup-blocked': 'Sign-in dobara try karein — na chale toh email se sign in karlein.',
   'auth/popup-closed-by-user': 'Google sign-in cancel ho gaya. Dobara try karein.',
   'auth/cancelled-popup-request': 'Google sign-in cancel ho gaya. Dobara try karein.',
@@ -55,9 +53,6 @@ export default function Login() {
   const [roleChoice, setRoleChoice] = useState('student')
   const [roleTouched, setRoleTouched] = useState(false)
   const [googleConsent, setGoogleConsent] = useState(false)
-  const [redirectStatus, setRedirectStatus] = useState('idle')
-  const [redirectError, setRedirectError] = useState('')
-  const redirectResultStarted = useRef(false)
 
   useEffect(() => {
     if (!user || !booted || !navigateAfterAuth) return
@@ -70,53 +65,20 @@ export default function Login() {
     setNavigateAfterAuth(false)
   }, [user, booted, navigateAfterAuth, nav, roleChoice, roleTouched, state.profile.role, updateProfile])
 
+  // Returning from a redirect-based Google sign-in: the page reloaded with a
+  // fresh component state, so land the user in the right area from the flag.
   useEffect(() => {
-    if (redirectStatus === 'idle' || redirectStatus === 'checking') return
-    if (user) {
-      setNavigateAfterAuth(true)
-      setRedirectStatus('idle')
-      return
-    }
-    if (!booted) return
-
-    if (redirectStatus === 'error') {
-      setError(redirectError)
-    } else if (redirectStatus === 'success') {
-      setError('Google returned successfully, but Firebase did not restore the signed-in session. Check Firebase Authentication settings and try again.')
-    } else {
-      const callbackUri = `${window.location.origin}/__/auth/handler`
-      setError(`Google sign-in returned without completing. Verify Firebase Authorized domains, the Google provider, and this Google OAuth redirect URI: ${callbackUri}`)
-    }
-    setRedirectStatus('idle')
-  }, [redirectStatus, redirectError, user, booted])
-
-  useEffect(() => {
-    if (redirectResultStarted.current) return
+    if (!user || !booted) return
     let pending = ''
     try {
       pending = sessionStorage.getItem('cc_google_redirect') || ''
     } catch { /* private mode */ }
     if (!pending) return
-    redirectResultStarted.current = true
     try {
       sessionStorage.removeItem('cc_google_redirect')
     } catch { /* ignore */ }
-
-    setRedirectStatus('checking')
-    backend.getGoogleRedirectResult()
-      .then((result) => {
-        if (result?.user) {
-          setNavigateAfterAuth(true)
-          setRedirectStatus('success')
-        } else {
-          setRedirectStatus('empty')
-        }
-      })
-      .catch((err) => {
-        setRedirectError(friendlyError(err, 'Google sign-in failed after redirect'))
-        setRedirectStatus('error')
-      })
-  }, [])
+    nav(state.profile.role === 'recruiter' ? '/dashboard' : '/profile')
+  }, [user, booted, state.profile.role, nav])
 
   const signInGoogle = async () => {
     setBusy(true)
